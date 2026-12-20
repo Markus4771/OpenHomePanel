@@ -1,6 +1,6 @@
 # OpenHomePanel – Projektbeschreibung und Übergabe für neue Chats
 
-Stand: 20. Dezember 2026. Referenz: Quellcode auf main, Designprofil- und Backup-Erweiterung bis Commit 02f8abf. Diese Datei ist ein Einstieg; bei Änderungen immer den tatsächlichen aktuellen Repository-Stand prüfen.
+Stand: 20. Dezember 2026. Referenz: Quellcode auf main, Quellcode-Stand bis Commit 96cfca0 (optionale originale HA-Ansichten). Diese Datei ist ein Einstieg; bei Änderungen immer den tatsächlichen aktuellen Repository-Stand prüfen.
 
 ## Startprompt für einen neuen Chat
 
@@ -25,7 +25,7 @@ Zielplattform: Raspberry Pi Zero 2 W (AZ-Touch Pi0, ILI9341 320×240, XPT2046), 
 | app/mqtt_sensors.py | MQTT Discovery, Sensorstatus, Fleet-Anbindung |
 | app/mqtt_display.py | MQTT-Steuerung des physischen Displays |
 | app/sensor_diagnostics.py | Messwert-/Fehlerstatus |
-| app/web_display.py / .html | Browserdarstellung, HTTP/HTTPS, LAN read-only |
+| app/web_display.py / .html | Browserdarstellung, HTTP/HTTPS, LAN-eigene Steuerbefehle gesperrt, optionale Lovelace-Frames |
 | app/web_settings.py | Web-Konfiguration und TLS |
 | app/web_admin.py / .html | Authentifizierte Admin-API und Untermenüs |
 | app/admin_sensors.py / admin_system.py | Sensor-, MQTT- und Hardware-Konfiguration |
@@ -37,8 +37,9 @@ Zielplattform: Raspberry Pi Zero 2 W (AZ-Touch Pi0, ILI9341 320×240, XPT2046), 
 | app/admin_tests.py | Abgesicherter Testprozess |
 | app/watchdog.py | systemd-Watchdog |
 | app/design.py | Gemeinsames Design, Validierung, Vorlagen |
-| app/design_effects.py | Saisonale TFT-Animationen |
-| tests/test_core.py / test_web.py | Unit- und lokale HTTP/TLS-Integrationstests |
+| app/design_effects.py | Saisonale und Playlist-Animationen, Zeitwahl, Skalierung und begrenzte TFT-Zeichenbereiche |
+| app/design_profiles.py | Benannte Designprofile, validierter JSON-Import/Export |
+| tests/test_core.py / test_web.py / test_design.py | Unit-, lokale HTTP/TLS-, Design-, Playlist- und Backup-Tests |
 | scripts/install.sh / update.sh / install-service.sh | Installation, Updates, Dienst |
 | systemd/openheatingcontrol.service | Dauerbetrieb und Watchdog |
 | config/*.example.json | Konfigurationsbeispiele |
@@ -47,9 +48,9 @@ Zielplattform: Raspberry Pi Zero 2 W (AZ-Touch Pi0, ILI9341 320×240, XPT2046), 
 
 Repository: Markus4771/OpenHomePanel, Zweig main. Alte Installationen dürfen weiterhin im Verzeichnis ~/OpenHeatingControl liegen. Neue Installationen standardmäßig ~/OpenHomePanel. Systemd-Dienst heißt openheatingcontrol.service. Konfiguration bleibt ~/.config/openheatingcontrol/. Das ist absichtlich so; nicht ungefragt umbenennen oder migrieren.
 
-Webdisplay Port 8765 (HTTP oder optional HTTPS), Administration Port 8766 (localhost HTTP via SSH oder HTTPS im privaten LAN). LAN-Webdisplay ohne Authentifizierung nur lesbar. Admin Basic-Auth, Origin-/Host-/CSRF-Prüfung, aktuelle CSRF-Tokens vor Schreibanfragen. Keine öffentliche Freigabe.
+Webdisplay Port 8765 (HTTP oder optional HTTPS), Administration Port 8766 (localhost HTTP via SSH oder HTTPS im privaten LAN). LAN-Webdisplay ohne Authentifizierung; eigene Panel-Steuerbefehle gesperrt. Optionale HA-Frames sind standardmäßig aus und auf Anzeige ausgelegt, getrennte HA-Anmeldung und HA-Rechte bleiben maßgeblich. Admin Basic-Auth, Origin-/Host-/CSRF-Prüfung, aktuelle CSRF-Tokens vor Schreibanfragen. Keine öffentliche Freigabe.
 
-Update über Admin für reine Codeänderungen unter app/, config/, tests/, docs/ und README.md. Andere Änderungen per CLI bash scripts/update.sh. Kein beliebiger Shell-Befehl über die Weboberfläche. Keine Aktualisierung ohne bestätigten Commit und sauberen Git-Stand.
+Update über Admin für reine Codeänderungen unter app/, config/, tests/, docs/, README.md und seit 1770ed7 NEUER_CHAT.md. Andere Änderungen per CLI bash scripts/update.sh. Kein beliebiger Shell-Befehl über die Weboberfläche. Keine Aktualisierung ohne bestätigten Commit und sauberen Git-Stand.
 
 ## Hardware
 
@@ -59,16 +60,20 @@ Sensoren: MLX90614, PIR, SHT31, BH1750, Reed, BME280 (Linux IIO), DS18B20 (1-Wir
 
 ## Aktueller Entwicklungsstand
 
-Fortgeschrittene Alpha; keine veröffentlichungsreife 1.0 behaupten. Auf Pi wurden Webadmin, Dashboard, Webdisplay HTTP/HTTPS, Codeupdates, Watchdog-Heartbeat, Untermenüs und die ersten Animationen praktisch bestätigt. Vor den jüngsten Design-/Animationsänderungen wurden 26/26 Unit-/Integrationstests über die Web-GUI erfolgreich ausgeführt. Die letzte Erweiterung um 16 weitere Motive ist implementiert, aber noch nicht praktisch bestätigt. HA-/MQTT-/Sensor-/Multi-Panel- und Neuinstallationsprüfungen sind nicht vollständig abgeschlossen.
+Fortgeschrittene Alpha; keine veröffentlichungsreife 1.0 behaupten. Auf Pi wurden Webadmin, Dashboard, Webdisplay HTTP/HTTPS, Codeupdates, Watchdog-Heartbeat, Untermenüs und die ersten Animationen praktisch bestätigt. Letzter vom Anwender bestätigter Testlauf: 36/36 in 6,06 Sekunden (nach Designprofilen/Backup). Fünf weitere Playlist-Tests sind implementiert (41 insgesamt); Ausführung nach den neueren Änderungen noch offen. Die letzte Erweiterung um 16 weitere Motive ist implementiert, aber noch nicht praktisch bestätigt. HA-/MQTT-/Sensor-/Multi-Panel- und Neuinstallationsprüfungen sind nicht vollständig abgeschlossen.
 
-Design: vier Vorlagen, individuelle Farben, Schriftgröße, Radius, zwei Layouts, schematische Vorschau, sofortige Übernahme auf TFT und Web. 20 dekorative Motive: snow, rabbit, leaves, stars, tree, santa, advent, fireworks, butterflies, rain, fish, fire, matrix, planets, hearts, balloons, sun, clouds, pumpkin, train. Modi off/auto; automatische Kalenderwahl, 10 Sekunden Aktivphase, 30/60/300/600 Sekunden Intervall, Intensität 10–100. TFT etwa 4 fps während Effekten, Browser Canvas; Effekte nur Startseite. Keine echte Wetter- oder HA-Ereignissteuerung der Animationen. Keine Vollbildanimationen.
+Design: vier Vorlagen, individuelle Farben, Schriftgröße, Radius, zwei Layouts, schematische Vorschau, sofortige Übernahme auf TFT und Web. 20 dekorative Motive: snow, rabbit, leaves, stars, tree, santa, advent, fireworks, butterflies, rain, fish, fire, matrix, planets, hearts, balloons, sun, clouds, pumpkin, train. Modi off/auto/sequence/random und einzelne Motive; Mehrfachauswahl, serverseitig stabile Zufallsauswahl, automatische Kalenderwahl, Dauer 3–30 Sekunden, Geschwindigkeit 50–200 %, Größe 50–150 %, tägliche Zeitfenster (auch über Mitternacht), 30/60/300/600 Sekunden Intervall, Intensität 10–100. Animierte Admin-Vorschau mit Start/Stopp, begrenzte Zeichenbereiche. Eigene Designprofile bis 50, validierter JSON-Import/Export. TFT etwa 4 fps während Effekten, Browser Canvas; Effekte nur Startseite. Keine echte Wetter- oder HA-Ereignissteuerung der Animationen. Keine Vollbildanimationen.
+
+### Originale Home-Assistant-Ansichten
+
+Implementiert bis 96cfca0, experimentell, realer Test offen. Moduloption dashboard_path (relativer Pfad wie /dashboard-panel/wetter, keine vollständigen URLs, Query, Fragmente oder Tokens), separate Weboption ha_embed (default false). Webdisplay bildet URL aus konfiguriertem HA-Ursprung und Pfad, CSP frame-src nur für diesen Ursprung. HTTPS-Webdisplay unterdrückt HTTP-HA-Frames. Frame nur bei HA online und Startansicht, sandbox allow-scripts allow-same-origin, inert, pointer-events none; externer Link mit noopener noreferrer. Kein Proxy, keine Tokenweitergabe. Browser muss HA selbst erreichen und separat authentifiziert sein; HA kann Framing ablehnen. Keine Schutzheader pauschal deaktivieren. TFT native Entität als Ersatz. Noch kein Nachweis echter Wetterkarte im Frame. Fleet-Konfigurationsvorschläge übertragen dashboard_path derzeit nicht automatisch. Für die Weiterentwicklung explizite Regressionstests zu Pfadvalidierung, CSP, Mixed Content, standardmäßig aus und Verhalten bei Modulwechsel hinzufügen.
 
 ## Backlog / nächste Schritte
 
-1. Animationen: Mehrfachauswahl, wechselnde/zufällige Auswahl, individuelle Dauer, Geschwindigkeit, Größe, Zeitfenster und animierte Vorschau; weitere Motive (Küken, Bienen, Sternschnuppen, Gewitter, Konfetti, Müllauto, Energiefluss etc.). Kalenderanzeige von HA getrennt von dekorativer Datumsauswahl halten.
+1. Originale HA-Karten praktisch testen: eigene Wetter-Panelansicht, HTTPS, Browseranmeldung, Frame-Richtlinien, Fallback und Performance. Bei blockiertem Frame sichere Alternativen prüfen, nicht Authentifizierung oder Schutzheader pauschal abschalten. Animationsverwaltung ist implementiert (Playlist, Zufall, Dauer, Geschwindigkeit, Größe, Zeitfenster, Vorschau); praktisch prüfen. Weitere Motive optional (Küken, Bienen, Gewitter, Konfetti, Müllauto, Energiefluss etc.). Kalenderanzeige von HA getrennt von dekorativer Datumsauswahl halten.
 2. Animationen durch HA (Wetterzustände, Anwesenheit, Ereignisse; nur Anzeige) und optional MQTT-Steuerung; Vollbild-Bildschirmschoner mit sicherem Rücksprung; begrenzter Import eigener GIFs ohne ausführbaren Fremdcode.
 3. Eigene Designprofile und JSON-Import/Export implementiert (app/design_profiles.py); Praxistest offen. Modulsymbole noch offen.
-4. Zehn zusätzliche Tests in tests/test_design.py für Design, Animationen, Kalender, Profile und Backup implementiert (36 insgesamt, Ausführung offen); Browser-JS-Syntax und tatsächliche Darstellung prüfen. CPU-/RAM-Last auf Pi Zero 2 W messen. Alte 26 Tests erneut ausführen.
+4. Alle 41 Tests erneut ausführen (36 zuletzt bestanden). Weitere Regressionstests für Frame-Einbettung, Skalierung und animierte Vorschau hinzufügen; Browser-JS-Syntax, tatsächliche Darstellung und CPU-/RAM-Last auf Pi Zero 2 W prüfen. Keine Testergebnisse erfinden.
 5. Backup-Auswahl um web.json, design.json und design-profiles.json erweitert. Format 2 neu, Format 1 erhält neue Dateien; Praxistest offen. Zugangsdaten separat sichern; keine Secrets in Exporten. Weitere Robustheitsprüfung für Touch-Kalibrierung, Fleet-Update und Installationswiederaufnahme.
 6. Praktische HA-, MQTT-, Display-, Touch-, Sensor- und Multi-Panel-Tests; saubere Neuinstallation auf Pi und Debian-VM. Keine nicht getesteten Hardwaretreiber als garantiert unterstützt darstellen.
 7. Dokumentation aktuell halten und erst nach Abnahme eine Beta-Version veröffentlichen.
