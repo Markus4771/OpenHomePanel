@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 from app.sensors import SensorManager, RESERVED, DRIVERS
 from app.mqtt_sensors import ID
+from app.hardware_profile import reserved
 
 ROOT = Path.home() / ".config/openheatingcontrol"
 EXAMPLES = Path(__file__).resolve().parents[1] / "config"
@@ -113,7 +114,7 @@ def validate_sensors(data):
         entry = {"id": name, "type": kind, "enabled": s["enabled"], "interval": interval, "name": label}
         if kind in ("motion", "reed", "ld2410"):
             pin = s.get("pin")
-            if type(pin) is not int or pin in RESERVED or not 2 <= pin <= 27:
+            if type(pin) is not int or pin in reserved(data) or not 2 <= pin <= 27:
                 raise ValueError("Invalid or reserved GPIO")
             entry["pin"] = pin
             if kind == "reed":
