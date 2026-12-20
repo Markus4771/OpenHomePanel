@@ -1,6 +1,8 @@
-"""Administration over localhost or an encrypted SSH tunnel."""
+"""Administration over localhost or HTTPS on an explicit private LAN address."""
 import base64
 import hmac
+import ipaddress
+import ssl
 import json
 import logging
 import os
@@ -107,8 +109,24 @@ def start_admin():
     expected = ("Basic " + base64.b64encode(("admin:" + password).encode()).decode()).encode()
     csrf = secrets.token_urlsafe(32)
     lock = threading.Lock()
-    hosts = (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
-    origins = tuple("http://" + host for host in hosts)
+    admin_path = CONFIG.parent / "admin.json"
+    cfg = json.loads(admin_path.read_text()) if admin_path.exists() else {}
+    bind = str(cfg.get("bind", "127.0.0.1"))
+    address = ipaddress.IPv4Address(bind)
+    lan = not address.is_loopback
+    if lan and (not address.is_private or address.is_unspecified or address.is_link_local):
+        raise ValueError("Use a specific private LAN IPv4 address")
+    context = None
+    if lan:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        cert = CONFIG.parent / "admin.crt"
+        key = CONFIG.parent / "admin.key"
+        if key.stat().st_mode & 0o077:
+            raise ValueError("TLS key must have mode 600")
+        context.load_cert_chain(cert, key)
+    hosts = (f"{bind}:{PORT}",) if lan else (f"{bind}:{PORT}", f"localhost:{PORT}")
+    origins = tuple(("https://" if lan else "http://") + host for host in hosts)
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -173,6 +191,19 @@ def start_admin():
                 LOG.warning("Admin request failed (%s)", type(exc).__name__)
                 self.reply(400, {"error": "Konfiguration oder Verbindung ungültig (" + type(exc).__name__ + ")"})
 
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    class AdminServer(ThreadingHTTPServer):
+        def get_request(self):
+            sock, addr = super().get_request()
+            sock.settimeout(8)
+            if context is not None:
+                try:
+                    sock = context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
+                except Exception:
+                    sock.close()
+                    raise
+            return sock, addr
+
+    server = AdminServer((bind, PORT), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    LOG.info("Administration listening on %s", origins[0])
     return server
