@@ -11,7 +11,7 @@ PRESETS={
     "Mitternacht":{"background":"#0b1020","surface":"#202c4c","text":"#f1f5ff","muted":"#bac8e3","accent":"#84caff","warning":"#ffd08a"},
     "Kontrast":{"background":"#000000","surface":"#202020","text":"#ffffff","muted":"#e0e0e0","accent":"#8aff80","warning":"#ffd000"},
 }
-DEFAULT={**PRESETS["Dunkel"],"font_scale":100,"layout":"standard","radius":8}
+DEFAULT={**PRESETS["Dunkel"],"font_scale":100,"layout":"standard","radius":8,"effect":"off","effect_intensity":30,"effect_interval":60}
 
 def validate(data):
     if not isinstance(data,dict):
@@ -27,6 +27,12 @@ def validate(data):
         raise ValueError("Invalid radius")
     if cfg["layout"] not in ("standard","value_focus"):
         raise ValueError("Invalid layout")
+    if cfg["effect"] not in ("off","auto","snow","rabbit","leaves","stars"):
+        raise ValueError("Invalid effect")
+    if type(cfg["effect_intensity"]) is not int or not 10<=cfg["effect_intensity"]<=100:
+        raise ValueError("Invalid intensity")
+    if type(cfg["effect_interval"]) is not int or cfg["effect_interval"] not in (30,60,300,600):
+        raise ValueError("Invalid interval")
     return cfg
 
 def load():
