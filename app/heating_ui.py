@@ -16,6 +16,7 @@ from app.mqtt_sensors import start_sensors
 from app.web_display import start_web, stop_web
 from app.web_admin import start_admin
 from app.watchdog import heartbeat
+from app.admin_maintenance import mark_ready
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 @lru_cache(maxsize=16)
@@ -207,11 +208,13 @@ def main():
         except Exception as exc:
             print(f"Sensor bridge unavailable: {type(exc).__name__}",flush=True)
         if display is None:
+            mark_ready()
             print("Panel running in headless mode.",flush=True)
             while True:
                 heartbeat()
                 time.sleep(1)
         draw_screen(display,core,settings,timeout)
+        mark_ready()
         print("Panel ready. No local heating control.",flush=True)
         while True:
             heartbeat()
