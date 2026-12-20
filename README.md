@@ -2,6 +2,12 @@
 
 Modulares Smart-Home-Informations- und Bedienpanel für Raspberry Pi und Debian-Systeme. Home Assistant bleibt die zentrale Automatisierungsinstanz. Keine lokale Heizungsregelung und keine Relaisausgänge.
 
+## Dokumentation
+
+- [Installationsanleitung](docs/INSTALLATION.md) – Raspberry Pi, Debian-VM, HTTPS, Updates und Fehlerbehebung.
+- [Benutzerhandbuch](docs/BENUTZERHANDBUCH.md) – Bedienung, Adminmenüs, Home Assistant, MQTT, Design und Animationen.
+- [Projektbeschreibung und Chat-Übergabe](docs/PROJEKTUEBERGABE.md) – Architektur, Entwicklungsstand, Backlog und Startprompt für einen neuen Chat.
+
 ## Entwicklungsstand
 
 Fortgeschrittene Alpha-Version. Die Grundfunktionen, das Webdisplay und die Administration wurden auf Raspberry Pi praktisch erprobt. Neue Sensor-/Displaytreiber, Multi-Panel-Verteilung und Installationsassistent benötigen weitere Tests.
@@ -12,6 +18,9 @@ Fortgeschrittene Alpha-Version. Die Grundfunktionen, das Webdisplay und die Admi
 - Hardwareprofile, Touch-Kalibrierung, optionale PWM-Hintergrundbeleuchtung.
 - Webdisplay, HTTPS-Administration, Live-Sensordiagnose, Watchdog und Konfigurationssicherung.
 - Optionale Multi-Panel-Übersicht sowie Konfigurations- und Updatevorschläge mit Bestätigung am Zielgerät.
+- Live-Dashboard und Softwaretests in der Webadministration (26 Tests vor den jüngsten Designänderungen auf dem Pi bestanden).
+- Gemeinsame Designvorlagen für TFT und Webdisplay, individuelle Farben, Schriftgrößen, Layouts und 20 dekorative Animationen.
+- Optionales HTTPS für das Webdisplay; LAN-Zugriff weiterhin ausschließlich lesbar.
 
 ## Neuinstallation
 
@@ -63,4 +72,4 @@ Bei Verbindungsverlust werden HA-Daten als nicht verfügbar gekennzeichnet und S
 
 ## Offene Arbeiten
 
-Automatisierte Tests, Hardware-/Integrationstests, Installationsprüfung auf frischem Debian/Raspberry Pi OS, weitere Dokumentation und abschließend das Designmodul.
+Erweiterte Design- und Animationstests, eigene Designprofile, Animationsverwaltung, Home-Assistant-Ereignisanbindung für Effekte, vollständige praktische Hardware-/HA-/MQTT-/Multi-Panel-Tests und Installationsprüfung auf frischem Debian/Raspberry Pi OS. Siehe [Projektübergabe und Backlog](docs/PROJEKTUEBERGABE.md).
