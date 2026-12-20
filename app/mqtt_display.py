@@ -7,11 +7,12 @@ TIMEOUTS = (0, 15, 30, 60, 120, 300)
 
 
 class DisplayMQTT:
-    def __init__(self, bridge, modules):
+    def __init__(self, bridge, modules, brightness_supported=False):
         self.bridge = bridge
         self.client = bridge.client
         self.base = bridge.base + "/display"
         self.modules = modules
+        self.brightness_supported = brightness_supported
         self.options = [f"{i+1}: {m['title']}" for i, m in enumerate(modules)]
         self.commands = queue.Queue(maxsize=32)
         self.last = None
@@ -21,12 +22,17 @@ class DisplayMQTT:
         b = self.bridge
         device = {"identifiers": [b.device], "name": b.cfg.get("name", b.device),
                   "manufacturer": "OpenHomePanel"}
-        for domain, key, name, extra in (
+        definitions = (
             ("switch", "power", "Display", {"payload_on": "ON", "payload_off": "OFF"}),
             ("switch", "rotation", "Modulrotation", {"payload_on": "ON", "payload_off": "OFF"}),
             ("select", "timeout", "Displayabschaltzeit", {"options": [str(v) for v in TIMEOUTS]}),
             ("select", "module", "Informationsmodul", {"options": self.options}),
-        ):
+        )
+        if self.brightness_supported:
+            definitions += (("number", "brightness", "Displayhelligkeit", {"min": 1, "max": 100, "step": 1, "unit_of_measurement": "%", "mode": "slider"}),)
+        else:
+            self.client.publish(f"homeassistant/number/{b.device}/display_brightness/config", "", qos=1, retain=True)
+        for domain, key, name, extra in definitions:
             topic = f"homeassistant/{domain}/{b.device}/display_{key}/config"
             data = {"name": name, "unique_id": b.device + "_display_" + key,
                     "state_topic": self.base + "/" + key + "/state",
@@ -51,6 +57,8 @@ class DisplayMQTT:
                 value = value == "ON"
             elif key == "timeout" and value in [str(v) for v in TIMEOUTS]:
                 value = int(value)
+            elif key == "brightness" and self.brightness_supported and value in {str(i) for i in range(1,101)}:
+                value = int(value)
             elif key == "module" and value in self.options:
                 value = self.options.index(value)
             else:
@@ -68,21 +76,25 @@ class DisplayMQTT:
             if self.bridge.connected.is_set() and time.monotonic()-stamp <= 5:
                 yield key, value
 
-    def publish(self, power, rotation, timeout, index):
+    def publish(self, power, rotation, timeout, index, brightness=None):
         if not self.bridge.connected.is_set():
             return
         state = ("ON" if power else "OFF", "ON" if rotation else "OFF",
                  str(timeout), self.options[index])
+        keys = ("power", "rotation", "timeout", "module")
+        if self.brightness_supported and brightness is not None:
+            keys += ("brightness",)
+            state += (str(brightness),)
         now = time.monotonic()
         if state == self.last and now-self.last_publish < 30:
             return
-        for key, value in zip(("power", "rotation", "timeout", "module"), state):
+        for key, value in zip(keys, state):
             self.client.publish(self.base + "/" + key + "/state", value, qos=1, retain=True)
         self.last, self.last_publish = state, now
 
 
 def clear_discovery(bridge):
     for domain, key in (("switch", "power"), ("switch", "rotation"),
-                        ("select", "timeout"), ("select", "module")):
+                        ("select", "timeout"), ("select", "module"), ("number", "brightness")):
         bridge.client.publish(f"homeassistant/{domain}/{bridge.device}/display_{key}/config",
                               "", qos=1, retain=True)
