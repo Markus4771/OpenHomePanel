@@ -9,7 +9,7 @@ from app.panel_core import CONFIG, PanelCore
 
 ROOT = CONFIG.parent
 STORE = ROOT / "backups"
-FILES = ("panel.json", "mqtt.json", "sensors.json", "hardware.json", "state.json")
+FILES = ("panel.json", "mqtt.json", "sensors.json", "hardware.json", "state.json", "hardware-profiles.json")
 ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}")
 
 
