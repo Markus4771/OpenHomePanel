@@ -24,6 +24,8 @@ def font(size):
 
 DETAIL_SECONDS = 30
 module_index = 0
+control_index = 0
+visible_controls = []
 
 STATE = Path.home() / ".config" / "openheatingcontrol" / "state.json"
 
@@ -76,7 +78,9 @@ def save_timeout(timeout):
         os.close(fd)
 
 def draw_screen(display, core, settings="home", timeout=60):
+    global visible_controls, control_index
     online, cards = core.snapshot()
+    visible_controls = []
     image = Image.new("RGB", (320,240), "#101820")
     d = ImageDraw.Draw(image)
     def label(x,y,s,size=16,color="white"):
@@ -116,8 +120,30 @@ def draw_screen(display, core, settings="home", timeout=60):
         card=cards[module_index]
         title,value=card["title"],card["value"]
         label(160,52,title,22)
-        label(160,105,value,19)
-        label(160,142,card["entity"] or "Keine Entität zugewiesen",13,"#aabaca")
+        label(160,82,value,19)
+        controls=card["controls"]
+        if card["target"] is not None:
+            label(160,108,f"Soll: {card['target']}°",17)
+        if controls:
+            control_index %= len(controls)
+            if card["entity"].startswith("climate."):
+                for i,control in enumerate(controls):
+                    x=8+i*156
+                    d.rounded_rectangle((x,125,x+148,169),radius=6,fill="#294252")
+                    label(x+74,147,control["label"],23)
+                    visible_controls.append((x,125,x+148,169,control["value"]))
+            else:
+                d.rounded_rectangle((8,125,65,169),radius=6,fill="#294252")
+                label(36,147,"<",18)
+                d.rounded_rectangle((73,125,247,169),radius=6,fill="#294252")
+                label(160,140,controls[control_index]["label"],16)
+                label(160,157,"Übernehmen",11)
+                d.rounded_rectangle((255,125,312,169),radius=6,fill="#294252")
+                label(283,147,">",18)
+                visible_controls.append((73,125,247,169,controls[control_index]["value"]))
+        else:
+            label(160,142,"Bedienung nicht verfügbar",13,"#aabaca")
+        label(160,182,card["feedback"] or card["entity"] or "Keine Entität zugewiesen",12,"#aabaca")
         d.rounded_rectangle((8,195,312,236),radius=6,fill="#294252")
         label(160,215,"Zurück",18)
         display.display(image)
@@ -135,7 +161,7 @@ def draw_screen(display, core, settings="home", timeout=60):
         display.display(image)
         return
 def main():
-    global module_index
+    global module_index, control_index
     core=PanelCore()
     display=None
     touch=None
@@ -210,13 +236,26 @@ def main():
                         settings=True
                 elif 8<=x<=312 and 101<=y<=190:
                     settings="module"
+                    control_index=0
                 next_module=time.monotonic()+core.rotate_seconds
                 draw_screen(display,core,settings,timeout)
             elif settings == "module":
                 if 8<=x<=312 and 195<=y<=236:
                     settings="home"
                     next_module=time.monotonic()+core.rotate_seconds
-                    draw_screen(display,core,settings,timeout)
+                elif 125<=y<=169:
+                    _, cards=core.snapshot()
+                    card=cards[module_index]
+                    if not card["entity"].startswith("climate.") and card["controls"]:
+                        if 8<=x<=65:
+                            control_index=(control_index-1)%len(card["controls"])
+                        elif 255<=x<=312:
+                            control_index=(control_index+1)%len(card["controls"])
+                    for x1,y1,x2,y2,value in visible_controls:
+                        if x1<=x<=x2 and y1<=y<=y2:
+                            core.command(module_index,value)
+                            break
+                draw_screen(display,core,settings,timeout)
             elif settings is True:
                 if 12<=x<=308 and 122<=y<=182:
                     timeout=TIMEOUTS[(TIMEOUTS.index(timeout)+1)%len(TIMEOUTS)]
