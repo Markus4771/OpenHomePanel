@@ -74,4 +74,4 @@ Bei Verbindungsverlust werden HA-Daten als nicht verfügbar gekennzeichnet und S
 
 ## Offene Arbeiten
 
-Erweiterte Design- und Animationstests, eigene Designprofile, Animationsverwaltung, Home-Assistant-Ereignisanbindung für Effekte, vollständige praktische Hardware-/HA-/MQTT-/Multi-Panel-Tests und Installationsprüfung auf frischem Debian/Raspberry Pi OS. Siehe [Projektübergabe und Backlog](docs/PROJEKTUEBERGABE.md).
+Erweiterte Design- und Animationstests, Praxistests der eigenen Designprofile (JSON-Import/Export) und der erweiterten Sicherung, Animationsverwaltung, Home-Assistant-Ereignisanbindung für Effekte, vollständige praktische Hardware-/HA-/MQTT-/Multi-Panel-Tests und Installationsprüfung auf frischem Debian/Raspberry Pi OS. Siehe [Projektübergabe und Backlog](docs/PROJEKTUEBERGABE.md).
