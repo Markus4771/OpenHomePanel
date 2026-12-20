@@ -18,6 +18,16 @@ DEFAULTS = [{"title": t} for t in (
 ENTITY = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 
 
+def validate_dashboard_path(path):
+    # Only ordinary Lovelace view paths, never another origin, query or fragment.
+    if not isinstance(path,str) or len(path)>512:
+        raise ValueError("Invalid dashboard path")
+    if path and not re.fullmatch(r"/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+){1,5}/?",path):
+        raise ValueError("Dashboard path must be a relative view path")
+    if path and path.split("/")[1] in ("api","auth","config","local","static","frontend_latest"):
+        raise ValueError("Not a dashboard view")
+    return path
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -32,6 +42,7 @@ class PanelCore:
         if not self.modules:
             self.modules = [{"title": "Keine Module"}]
         for m in self.modules:
+            validate_dashboard_path(m.get("dashboard_path",""))
             if not isinstance(m.get("title"), str):
                 raise ValueError("Module title missing")
             if m.get("entity") and not ENTITY.fullmatch(m["entity"]):
@@ -210,6 +221,7 @@ class PanelCore:
                     value = str(value) + (" " + str(unit) if unit else "")
             cards.append({"duration": self.duration(index), "title": m["title"], "value": str(value),
                           "entity": entity or "",
+                          "dashboard_path": m.get("dashboard_path",""),
                           "controls": self._controls(m, state) if online and not pending else [],
                           "target": attr.get("temperature") if state else None,
                           "feedback": feedback.get(index, ""), "available": bool(state) and
