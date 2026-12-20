@@ -6,6 +6,7 @@ import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 from app.panel_core import CONFIG
 
 LOG = logging.getLogger(__name__)
@@ -56,9 +57,9 @@ def start_web(core):
         def do_GET(self):
             if not self.valid_host():
                 return self.reply(403, {"error": "Host rejected"})
-            if self.path == "/":
+            if urlsplit(self.path).path == "/":
                 return self.reply(200, PAGE.read_bytes(), "text/html")
-            if self.path == "/api/panel":
+            if urlsplit(self.path).path == "/api/panel":
                 online, cards = core.snapshot()
                 if lan:
                     cards = [{**card, "controls": []} for card in cards]
