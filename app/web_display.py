@@ -1,4 +1,5 @@
-"""Browser frontend; loopback only, use SSH forwarding for remote access."""
+"""Browser frontend; optional read-only LAN access."""
+import ipaddress
 import json
 import logging
 import secrets
@@ -19,7 +20,15 @@ def start_web(core):
     port = int(cfg.get("port", 8765))
     if not 1024 <= port <= 65535:
         raise ValueError("Invalid web port")
-    origin = f"http://127.0.0.1:{port}"
+    bind = str(cfg.get("bind", "127.0.0.1"))
+    address = ipaddress.IPv4Address(bind)
+    lan = not address.is_loopback
+    if lan and (not address.is_private or address.is_unspecified):
+        raise ValueError("Use a specific private LAN IPv4 address")
+    if lan and cfg.get("control", False):
+        raise ValueError("LAN control requires authenticated access (not implemented)")
+    origin = f"http://{bind}:{port}"
+    control_enabled = bool(cfg.get("control", False)) and not lan
     token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
@@ -41,7 +50,8 @@ def start_web(core):
             self.wfile.write(payload)
 
         def valid_host(self):
-            return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+            hosts = (f"{bind}:{port}",) if lan else (f"{bind}:{port}", f"localhost:{port}")
+            return self.headers.get("Host") in hosts
 
         def do_GET(self):
             if not self.valid_host():
@@ -50,10 +60,12 @@ def start_web(core):
                 return self.reply(200, PAGE.read_bytes(), "text/html")
             if self.path == "/api/panel":
                 online, cards = core.snapshot()
+                if lan:
+                    cards = [{**card, "controls": []} for card in cards]
                 return self.reply(200, {"online": online, "cards": cards,
                                         "rotate_seconds": core.rotate_seconds,
                                         "csrf": token,
-                                        "control_enabled": bool(cfg.get("control", False))})
+                                        "control_enabled": control_enabled})
             self.reply(404, {"error": "Not found"})
 
         def do_POST(self):
@@ -61,7 +73,7 @@ def start_web(core):
                 return self.reply(403, {"error": "Request rejected"})
             if self.path != "/api/command":
                 return self.reply(404, {"error": "Not found"})
-            if not cfg.get("control", False):
+            if not control_enabled:
                 return self.reply(403, {"error": "Browser control disabled"})
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -80,7 +92,7 @@ def start_web(core):
             super().setup()
             self.connection.settimeout(5)
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = ThreadingHTTPServer((bind, port), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     LOG.info("Web display listening on %s", origin)
