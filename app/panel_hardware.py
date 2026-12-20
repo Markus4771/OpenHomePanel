@@ -29,17 +29,48 @@ class ILI9341Display:
         self.device = getattr(device, self.driver)(
             serial, width=width, height=height, rotate=cfg["rotate"],
             gpio_LIGHT=cfg["backlight"], active_low=cfg["active_low"], gpio=Adapter())
+        self.enabled = True
+        self.brightness = cfg["brightness"]
+        self.pwm = None
+        if cfg["pwm_enabled"]:
+            try:
+                self.pwm = GPIO.PWM(cfg["backlight"], cfg["pwm_hz"])
+                self.pwm.start(self._duty())
+            except Exception:
+                if self.pwm is not None:
+                    self.pwm.stop()
+                self.device.cleanup()
+                raise
 
     def display(self, image):
         from PIL import ImageOps
         self.device.display(ImageOps.pad(image, self.device.size, color="black"))
 
+    def _duty(self):
+        value = self.brightness if self.enabled else 0
+        return 100-value if self.cfg["active_low"] else value
+
+    def set_brightness(self, value):
+        if self.pwm is None or type(value) is not int or not 1 <= value <= 100:
+            raise ValueError("Unsupported brightness")
+        self.brightness = value
+        self.pwm.ChangeDutyCycle(self._duty())
+
     def power(self, enabled):
-        level = bool(enabled) != self.cfg["active_low"]
-        self.gpio.output(self.cfg["backlight"], self.gpio.HIGH if level else self.gpio.LOW)
+        self.enabled = bool(enabled)
+        if self.pwm is not None:
+            self.pwm.ChangeDutyCycle(self._duty())
+        else:
+            level = self.enabled != self.cfg["active_low"]
+            self.gpio.output(self.cfg["backlight"], self.gpio.HIGH if level else self.gpio.LOW)
 
     def close(self):
-        self.device.cleanup()
+        try:
+            if self.pwm is not None:
+                self.pwm.stop()
+                self.gpio.output(self.cfg["backlight"], self.gpio.HIGH if self.cfg["active_low"] else self.gpio.LOW)
+        finally:
+            self.device.cleanup()
 
 
 class XPT2046Touch:
