@@ -21,17 +21,18 @@ def load(name):
 
 def public_settings():
     cfg = load("mqtt")
-    return {"mqtt": {k: cfg[k] for k in ("enabled", "device_id", "name", "host", "port", "tls", "username") if k in cfg},
+    return {"mqtt": {k: cfg[k] for k in ("enabled", "device_id", "name", "host", "port", "tls", "username", "display_control") if k in cfg},
             "sensors": load("sensors")["sensors"]}
 
 
 def validate_mqtt(data):
     old = load("mqtt")
     cfg = dict(old)
-    for k in ("enabled", "device_id", "name", "host", "port", "tls", "username"):
+    for k in ("enabled", "device_id", "name", "host", "port", "tls", "username", "display_control"):
         if k in data:
             cfg[k] = data[k]
-    for k in ("enabled", "tls"):
+    cfg.setdefault("display_control", False)
+    for k in ("enabled", "tls", "display_control"):
         if type(cfg.get(k)) is not bool:
             raise ValueError("Invalid MQTT flag")
     for k in ("device_id", "name", "host", "username"):
