@@ -25,6 +25,20 @@ def start_web(core):
     origin=f"{scheme}://{bind}:{port}"
     control_enabled=cfg["control"] and not lan
     token = secrets.token_urlsafe(32)
+    # No proxying or forwarding HA credentials. Only the configured HA origin.
+    ha_origin=""
+    if cfg.get("ha_embed") and getattr(core,"url",""):
+        u=urlsplit(core.url)
+        if u.scheme in ("https","http") and u.hostname and not u.username and not u.password:
+            host=u.hostname
+            if ":" in host:
+                host="["+host+"]"
+            import re
+            if re.fullmatch(r"[a-zA-Z0-9.:-]+",u.hostname):
+                ha_origin=f"{u.scheme}://{host}"+(f":{u.port}" if u.port else "")
+    # HTTPS pages cannot embed insecure HTTP dashboards.
+    if scheme=="https" and ha_origin.startswith("http:"):
+        ha_origin=""
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -40,7 +54,7 @@ def start_web(core):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; frame-src "+(ha_origin or "'none'"))
             self.end_headers()
             self.wfile.write(payload)
 
@@ -57,6 +71,7 @@ def start_web(core):
                 online, cards = core.snapshot()
                 if lan:
                     cards = [{**card, "controls": []} for card in cards]
+                cards=[{**card,"dashboard_url":ha_origin+card["dashboard_path"] if ha_origin and card.get("dashboard_path") else ""} for card in cards]
                 theme=design.load()
                 effect,elapsed=design_effects.phase(theme)
                 return self.reply(200, {"online": online, "cards": cards,
