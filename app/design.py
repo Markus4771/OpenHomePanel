@@ -11,7 +11,7 @@ PRESETS={
     "Mitternacht":{"background":"#0b1020","surface":"#202c4c","text":"#f1f5ff","muted":"#bac8e3","accent":"#84caff","warning":"#ffd08a"},
     "Kontrast":{"background":"#000000","surface":"#202020","text":"#ffffff","muted":"#e0e0e0","accent":"#8aff80","warning":"#ffd000"},
 }
-DEFAULT={**PRESETS["Dunkel"],"font_scale":100,"layout":"standard","radius":8,"effect":"off","effect_intensity":30,"effect_interval":60,"effect_list":[],"effect_duration":10,"effect_speed":100,"effect_start":0,"effect_end":0}
+DEFAULT={**PRESETS["Dunkel"],"font_scale":100,"layout":"standard","radius":8,"effect":"off","effect_intensity":30,"effect_interval":60,"effect_list":[],"effect_duration":10,"effect_speed":100,"effect_start":0,"effect_end":0,"effect_size":100}
 
 def validate(data):
     if not isinstance(data,dict):
@@ -40,7 +40,7 @@ def validate(data):
     cfg["effect_list"]=list(items)
     if cfg["effect"] in ("sequence","random") and not items:
         raise ValueError("Select at least one effect")
-    for key,lo,hi in (("effect_duration",3,30),("effect_speed",50,200),("effect_start",0,1439),("effect_end",0,1439)):
+    for key,lo,hi in (("effect_duration",3,30),("effect_speed",50,200),("effect_size",50,150),("effect_start",0,1439),("effect_end",0,1439)):
         if type(cfg[key]) is not int or not lo<=cfg[key]<=hi:
             raise ValueError("Invalid effect setting")
     if cfg["effect_duration"]>cfg["effect_interval"]:
