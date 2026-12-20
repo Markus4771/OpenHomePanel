@@ -13,6 +13,7 @@ from app import __version__
 from app.panel_hardware import open_display, open_touch
 from app.panel_core import PanelCore
 from app.mqtt_sensors import start_sensors
+from app.web_display import start_web, stop_web
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 @lru_cache(maxsize=16)
@@ -166,6 +167,7 @@ def main():
     display=None
     touch=None
     sensors=None
+    web=None
     settings="home"
     timeout=load_timeout()
     asleep=False
@@ -174,6 +176,10 @@ def main():
     next_module=time.monotonic()+core.rotate_seconds
     try:
         core.start()
+        try:
+            web=start_web(core)
+        except Exception as exc:
+            print(f'Web display unavailable: {type(exc).__name__}',flush=True)
         hardware_path=STATE.parent / "hardware.json"
         hardware=json.loads(hardware_path.read_text()) if hardware_path.exists() else {}
         display=open_display(hardware.get("display", "ili9341"))
@@ -275,6 +281,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        stop_web(web)
         core.close()
         if sensors is not None:
             sensors.close()
