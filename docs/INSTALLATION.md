@@ -136,4 +136,4 @@ git rev-parse --short HEAD
 
 ## 10. Konfiguration sichern
 
-Konfiguration liegt in ~/.config/openheatingcontrol/. Die Admin-Sicherung enthält ausgewählte JSON-Konfigurationen, nicht die Passwort-, Token- oder Zertifikatsdateien. Stand dieser Anleitung: web.json und design.json sind noch nicht in der Auswahl der integrierten Sicherung enthalten. Deshalb das gesamte Konfigurationsverzeichnis zusätzlich geschützt und verschlüsselt sichern. Wiederherstellung nur auf passender Hardware und unter dem vorgesehenen Dienstbenutzer; Rechte der Schlüssel und Tokens erhalten.
+Konfiguration liegt in ~/.config/openheatingcontrol/. Die Admin-Sicherung enthält ausgewählte JSON-Konfigurationen, nicht die Passwort-, Token- oder Zertifikatsdateien. Neue Sicherungen (Format 2) enthalten zusätzlich web.json, design.json und design-profiles.json. Bei Wiederherstellung älterer Sicherungen (Format 1) bleiben diese drei Dateien unverändert. Deshalb das gesamte Konfigurationsverzeichnis zusätzlich geschützt und verschlüsselt sichern. Wiederherstellung nur auf passender Hardware und unter dem vorgesehenen Dienstbenutzer; Rechte der Schlüssel und Tokens erhalten.
