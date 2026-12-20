@@ -8,16 +8,9 @@ import struct
 from pathlib import Path
 from datetime import datetime
 from functools import lru_cache
-from statistics import median
-import RPi.GPIO as GPIO
-import spidev
 from PIL import Image, ImageDraw, ImageFont
-from luma.core.interface.serial import spi
-from luma.lcd.device import ili9341
 from app import __version__
-from app.display_test import GPIOAdapter
-from app.touch_test import read_adc
-from app.touch_verify import map_touch
+from app.panel_hardware import open_display, open_touch
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 @lru_cache(maxsize=16)
@@ -139,40 +132,10 @@ def draw_screen(display, settings="home", timeout=60):
         label(160,211,"Startseite",20)
         display.display(image)
         return
-def press(bus, gesture=False):
-    # Collect short bursts immediately; accept ordinary short taps.
-    values=[]
-    start=time.monotonic()
-    released=None
-    while time.monotonic()-start<0.25:
-        if GPIO.input(27)==GPIO.LOW:
-            released=None
-            rx,ry=read_adc(bus,0xD0),read_adc(bus,0x90)
-            if 0<rx<4095 and 0<ry<4095:
-                values.append(map_touch(rx,ry))
-        else:
-            if released is None:
-                released=time.monotonic()
-            elif time.monotonic()-released>=0.025:
-                break
-        time.sleep(0.005)
-    point=None
-    if len(values)>=3:
-        tail=values[-9:]
-        point=tuple(int(median(p[i] for p in tail)) for i in (0,1))
-        if gesture and len(values)>=6:
-            dx=median(p[0] for p in values[-3:])-median(p[0] for p in values[:3])
-            dy=median(p[1] for p in values[-3:])-median(p[1] for p in values[:3])
-            if abs(dx)>=55 and abs(dx)>abs(dy)*1.5:
-                return (-1 if dx<0 else -2, -1)
-    print(f"Touch: {point}, samples={len(values)}",flush=True)
-    return point
-
 def main():
     global module_index
-    GPIO.setmode(GPIO.BCM)
     display=None
-    bus=spidev.SpiDev()
+    touch=None
     settings="home"
     timeout=load_timeout()
     asleep=False
@@ -180,21 +143,19 @@ def main():
     last_refresh=0
     next_module=time.monotonic()+MODULE_SECONDS
     try:
-        serial=spi(gpio=GPIOAdapter(),port=0,device=0,gpio_DC=22,gpio_RST=17,bus_speed_hz=8000000)
-        display=ili9341(serial,width=320,height=240,rotate=0,gpio_LIGHT=18,active_low=True,gpio=GPIOAdapter())
-        GPIO.setup(27,GPIO.IN,pull_up_down=GPIO.PUD_UP)
-        bus.open(0,1)
-        bus.max_speed_hz=1_000_000
-        bus.mode=0
+        hardware_path=STATE.parent / "hardware.json"
+        hardware=json.loads(hardware_path.read_text()) if hardware_path.exists() else {}
+        display=open_display(hardware.get("display", "ili9341"))
+        touch=open_touch(hardware.get("touch", "xpt2046"))
         draw_screen(display,settings,timeout)
         print("Panel ready. No local heating control.",flush=True)
         while True:
             now=time.monotonic()
             if asleep:
-                if GPIO.input(27)==GPIO.LOW:
-                    GPIO.output(18,GPIO.LOW)
+                if touch.pressed():
+                    display.power(True)
                     asleep=False
-                    while GPIO.input(27)==GPIO.LOW:
+                    while touch.pressed():
                         time.sleep(0.02)
                     time.sleep(0.08)
                     last_activity=time.monotonic()
@@ -213,17 +174,17 @@ def main():
                 next_module=now+MODULE_SECONDS
                 last_refresh=0
             if timeout and now-last_activity>=timeout:
-                GPIO.output(18,GPIO.HIGH)
+                display.power(False)
                 asleep=True
                 continue
             if now-last_refresh>=10:
                 draw_screen(display,settings,timeout)
                 last_refresh=now
-            if GPIO.input(27)!=GPIO.LOW:
+            if not touch.pressed():
                 time.sleep(0.03)
                 continue
             last_activity=now
-            point=press(bus, gesture=settings == "home")
+            point=touch.read(gesture=settings == "home")
             if point is None:
                 continue
             x,y=point
@@ -259,17 +220,19 @@ def main():
                     except OSError as exc:
                         print(f"Cannot save display timeout: {exc}",flush=True)
                 draw_screen(display,settings,timeout)
-            while GPIO.input(27)==GPIO.LOW:
+            while touch.pressed():
                 time.sleep(0.02)
             time.sleep(0.04)
             last_activity=time.monotonic()
     except KeyboardInterrupt:
         pass
     finally:
-        bus.close()
-        if display is not None:
-            display.cleanup()
-        GPIO.cleanup()
+        try:
+            if touch is not None:
+                touch.close()
+        finally:
+            if display is not None:
+                display.close()
 
 if __name__=="__main__":
     main()
