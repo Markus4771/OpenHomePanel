@@ -1,6 +1,8 @@
 """Shared data model. No local automation or actuator control."""
 import json
 import logging
+import math
+import queue
 import re
 import threading
 import time
@@ -57,6 +59,9 @@ class PanelCore:
         self._thread = None
         self._states = {}
         self._last = 0.0
+        self._commands = queue.Queue(maxsize=1)
+        self._pending = False
+        self._feedback = {}
 
     def start(self):
         if self.url and self._thread is None:
@@ -75,6 +80,63 @@ class PanelCore:
         with self._opener.open(req, timeout=4) as response:
             return json.load(response)
 
+    def _controls(self, module, state):
+        if not module.get("control", False) or state.get("state") in (None, "unknown", "unavailable"):
+            return []
+        entity = module.get("entity", "")
+        attr = state.get("attributes", {})
+        if entity.startswith("input_select.") or entity.startswith("select."):
+            options = attr.get("options", [])
+            return [{"label": str(o), "value": o} for o in options
+                    if isinstance(o, str) and o != state["state"]]
+        if entity.startswith("climate.") and state["state"] not in ("off", "heat_cool"):
+            try:
+                current = float(attr["temperature"])
+                step = float(attr.get("target_temp_step", 0.5))
+                low, high = float(attr["min_temp"]), float(attr["max_temp"])
+                if not all(map(math.isfinite, (current, step, low, high))) or step <= 0:
+                    return []
+                return [{"label": label, "value": round(current + delta, 3)}
+                        for label, delta in (("−", -step), ("+", step))
+                        if low <= round(current + delta, 3) <= high]
+            except (KeyError, ValueError, TypeError):
+                return []
+        return []
+
+    def command(self, index, value):
+        with self._lock:
+            if not self._online() or self._pending or self._stop.is_set():
+                return False
+            module = self.modules[index]
+            state = self._states.get(module.get("entity"), {})
+            if value not in [c["value"] for c in self._controls(module, state)]:
+                return False
+            self._pending = True
+            self._feedback[index] = "Wird übertragen"
+            self._commands.put_nowait((index, value))
+            return True
+
+    def _send(self, index, value):
+        module = self.modules[index]
+        entity = module["entity"]
+        state = self._get("/api/states/" + entity)
+        if value not in [c["value"] for c in self._controls(module, state)]:
+            raise ValueError("Command no longer valid")
+        domain = entity.split(".")[0]
+        if domain in ("input_select", "select"):
+            service, payload = "select_option", {"option": value}
+        elif domain == "climate":
+            service, payload = "set_temperature", {"temperature": value}
+        else:
+            raise ValueError("Unsupported domain")
+        payload["entity_id"] = entity
+        req = Request(self.url + "/api/services/" + domain + "/" + service,
+                      data=json.dumps(payload).encode(),
+                      headers={"Authorization": "Bearer " + self.token,
+                               "Content-Type": "application/json"}, method="POST")
+        with self._opener.open(req, timeout=4) as response:
+            response.read()
+
     def _run(self):
         while not self._stop.is_set():
             try:
@@ -91,7 +153,27 @@ class PanelCore:
                 with self._lock:
                     self._states = {}
                     self._last = 0.0
-            self._stop.wait(self.interval)
+            try:
+                index, value = self._commands.get(timeout=min(self.interval, 5))
+            except queue.Empty:
+                if self.interval > 5:
+                    self._stop.wait(self.interval - 5)
+                continue
+            try:
+                if self._stop.is_set():
+                    raise RuntimeError("Stopping")
+                with self._lock:
+                    if not self._online():
+                        raise RuntimeError("Offline")
+                self._send(index, value)
+                message = "An HA gesendet"
+            except Exception as exc:
+                LOG.warning("HA command failed (%s)", type(exc).__name__)
+                message = "Befehl fehlgeschlagen"
+            finally:
+                with self._lock:
+                    self._pending = False
+                    self._feedback[index] = message
 
     def _online(self):
         return bool(self._last and time.monotonic()-self._last <= self.interval+8)
@@ -100,8 +182,10 @@ class PanelCore:
         with self._lock:
             online = self._online()
             states = dict(self._states) if online else {}
+            pending = self._pending
+            feedback = dict(self._feedback)
         cards = []
-        for m in self.modules:
+        for index, m in enumerate(self.modules):
             entity = m.get("entity")
             state = states.get(entity, {})
             attr = state.get("attributes", {})
@@ -118,6 +202,9 @@ class PanelCore:
                     unit = m.get("unit", attr.get("unit_of_measurement", ""))
                     value = str(value) + (" " + str(unit) if unit else "")
             cards.append({"title": m["title"], "value": str(value),
-                          "entity": entity or "", "available": bool(state) and
+                          "entity": entity or "",
+                          "controls": self._controls(m, state) if online and not pending else [],
+                          "target": attr.get("temperature") if state else None,
+                          "feedback": feedback.get(index, ""), "available": bool(state) and
                           state.get("state") not in (None, "unknown", "unavailable")})
         return online, cards
