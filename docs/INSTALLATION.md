@@ -81,7 +81,11 @@ Unter Konfiguration bzw. im Menü Webdisplay aktivieren, Bind-Adresse und Port f
 - HTTP: http://PANEL-IP:8765/
 - HTTPS: https://PANEL-IP:8765/
 
-Bei aktiviertem HTTPS ausschließlich die HTTPS-Adresse benutzen. Webdisplay im LAN ist ohne Anmeldung lesbar und erlaubt keine Steuerbefehle. Es darf nicht öffentlich exponiert werden.
+Bei aktiviertem HTTPS ausschließlich die HTTPS-Adresse benutzen. Webdisplay im LAN ist ohne Anmeldung lesbar und erlaubt keine eigenen OpenHomePanel-Steuerbefehle. Es darf nicht öffentlich exponiert werden.
+
+### Optionale originale Home-Assistant-Ansichten
+
+Die experimentelle Funktion benötigt keine zusätzlichen Python-Pakete. Im HA-Dashboard eine eigene Ansicht mit einer Karte im Panel-Layout erstellen, den relativen Pfad (z. B. /dashboard-panel/wetter) im Informationsmodul hinterlegen, speichern. Unter Webdisplay die Option Originale Home-Assistant-Ansichten einbetten aktivieren, speichern und Dienst neu starten. Die Funktion ist standardmäßig aus. Nur der konfigurierte HA-Ursprung wird als Frame-Quelle zugelassen. Bei HTTPS-Webdisplay ist HTTPS auch für die HA-Ansicht nötig. Der Browser muss HA erreichen und sich separat anmelden; der Panel-Token wird nicht weitergereicht. HA-Frame-Schutz, Browser-Cookies oder Zertifikatsprobleme können die Anzeige blockieren. Keine Schutzmechanismen pauschal abschalten. Der Frame ist auf Anzeige ausgelegt; der Link öffnet HA separat mit dessen normalen Benutzerrechten. Auf TFT bleibt die Entitätsanzeige erhalten. Siehe Benutzerhandbuch; realer Integrationstest steht noch aus.
 
 ## 6. Hardware und Home Assistant
 
@@ -98,7 +102,7 @@ cd ~/OpenHomePanel
 bash scripts/update.sh
 ```
 
-Bei älteren Installationen stattdessen cd ~/OpenHeatingControl. Lokale Änderungen vorher prüfen; kein erzwungenes Überschreiben. Der Updateassistent setzt einen sauberen main-Zweig und die offizielle HTTPS-Remote-Adresse voraus. Vor größeren Änderungen eine Konfigurationssicherung erstellen und Zugangsdaten separat geschützt sichern.
+Bei älteren Installationen stattdessen cd ~/OpenHeatingControl. Lokale Änderungen vorher prüfen; kein erzwungenes Überschreiben. Seit Commit 1770ed7 ist auch NEUER_CHAT.md im Webupdate erlaubt. Bei älteren Versionen, die deshalb ein Update ablehnen, einmalig das SSH-Updateskript ausführen. Der Updateassistent setzt einen sauberen main-Zweig und die offizielle HTTPS-Remote-Adresse voraus. Vor größeren Änderungen eine Konfigurationssicherung erstellen und Zugangsdaten separat geschützt sichern.
 
 ## 8. Softwaretests
 
@@ -119,6 +123,7 @@ Die Webausführung nutzt einen getrennten Prozess, temporäres HOME und ein Zeit
 | SSL_ERROR_RX_RECORD_TOO_LONG | HTTP/HTTPS-Schema passend zur Einstellung, besonders Port 8765 |
 | Display bleibt dunkel | Hardwareprofil, SPI, GPIO-Rechte, Backlight-Polarität, Dienstprotokoll |
 | HA offline | URL, Token, Zertifikat, Netzwerk, HTTP-Freigabe |
+| Originale HA-Ansicht leer | Relative Ansicht, Freigabe, Neustart, HA-Onlinezustand, HTTPS, Browseranmeldung, Frame-Richtlinien; direkten Link testen |
 | MQTT nicht verbunden | Broker, Port, TLS, Zugangsdaten, ACL |
 | Sensor fehlt | aktiviert, korrekte GPIO/I²C/1-Wire-Konfiguration, Treiber und Live-Sensordiagnose |
 | Update abgelehnt | Git-Stand, lokale Änderungen, Remote, laufende Tests, ggf. CLI-Update |
