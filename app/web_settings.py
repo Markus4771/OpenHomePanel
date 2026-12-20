@@ -5,14 +5,14 @@ import ssl
 from app.panel_core import CONFIG
 
 ROOT=CONFIG.parent
-DEFAULT={"enabled":False,"port":8765,"bind":"127.0.0.1","control":False,"tls":False}
+DEFAULT={"enabled":False,"port":8765,"bind":"127.0.0.1","control":False,"tls":False,"ha_embed":False}
 
 
 def validate(data):
     if not isinstance(data,dict):
         raise ValueError("Invalid web settings")
     cfg={**DEFAULT,**{k:data[k] for k in DEFAULT if k in data}}
-    for key in ("enabled","control","tls"):
+    for key in ("enabled","control","tls","ha_embed"):
         if type(cfg[key]) is not bool:
             raise ValueError("Invalid flag")
     if type(cfg["port"]) is not int or not 1024<=cfg["port"]<=65535 or cfg["port"]==8766:
