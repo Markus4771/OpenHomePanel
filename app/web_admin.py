@@ -12,7 +12,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from app.panel_core import CONFIG, DEFAULTS, ENTITY, PanelCore
+from app.panel_core import CONFIG, DEFAULTS, ENTITY, PanelCore, validate_dashboard_path
 from app import admin_sensors, admin_system, admin_maintenance, admin_update, admin_backup, touch_calibration, admin_profiles, sensor_diagnostics, panel_fleet, fleet_config, admin_dashboard, web_settings, admin_tests, design, design_profiles
 
 LOG = logging.getLogger(__name__)
@@ -56,6 +56,7 @@ def candidate(data):
     for m in modules:
         if not isinstance(m, dict) or not isinstance(m.get("title"), str) or not m["title"].strip():
             raise ValueError("Invalid title")
+        validate_dashboard_path(m.get("dashboard_path",""))
         entity = m.get("entity", "")
         if not isinstance(entity, str) or (entity and not ENTITY.fullmatch(entity)):
             raise ValueError("Invalid entity")
