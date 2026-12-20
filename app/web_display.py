@@ -87,13 +87,19 @@ def start_web(core):
             super().setup()
             self.connection.settimeout(5)
 
-    server = ThreadingHTTPServer((bind, port), Handler)
-    if ctx:
-        try:
-            server.socket=ctx.wrap_socket(server.socket,server_side=True)
-        except Exception:
-            server.server_close()
-            raise
+    class DisplayServer(ThreadingHTTPServer):
+        def get_request(self):
+            sock, addr = super().get_request()
+            sock.settimeout(5)
+            if ctx is not None:
+                try:
+                    sock = ctx.wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
+                except Exception:
+                    sock.close()
+                    raise
+            return sock, addr
+
+    server = DisplayServer((bind, port), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     LOG.info("Web display listening on %s", origin)
