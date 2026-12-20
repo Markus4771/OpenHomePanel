@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch, Mock
-from app import web_admin, web_display, web_settings
+from app import web_admin, web_display, web_settings, ha_dashboard
 from app.panel_core import PanelCore
 
 def free_port():
@@ -67,7 +67,7 @@ class AdminHTTP(unittest.TestCase):
             restart.assert_not_called()
 
 class DisplayHTTP(unittest.TestCase):
-    def setup_display(self,tls=False):
+    def setup_display(self,tls=False,embed=False,ha_url=""):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root=Path(tmp.name)
@@ -75,7 +75,7 @@ class DisplayHTTP(unittest.TestCase):
         p=patch.object(web_settings,"ROOT",root)
         p.start()
         self.addCleanup(p.stop)
-        (root/"web.json").write_text(json.dumps({"enabled":True,"bind":"127.0.0.1","port":self.port,"tls":tls}))
+        (root/"web.json").write_text(json.dumps({"enabled":True,"bind":"127.0.0.1","port":self.port,"tls":tls,"ha_embed":embed}))
         context=None
         if tls:
             key=root/"web.key"
@@ -84,6 +84,8 @@ class DisplayHTTP(unittest.TestCase):
             key.chmod(0o600)
             context=ssl.create_default_context(cafile=str(cert))
         core=PanelCore(root/"panel.json")
+        core.url=ha_url
+        core.modules=[{"title":"Wetter","dashboard_path":"/dashboard-panel/wetter"}]
         self.server=web_display.start_web(core)
         self.addCleanup(web_display.stop_web,self.server)
         return context
@@ -99,10 +101,45 @@ class DisplayHTTP(unittest.TestCase):
     def test_https(self):
         context=self.setup_display(True)
         self.assertEqual(request(self.port,"/api/panel",context=context)[0],200)
+    def test_dashboard_disabled(self):
+        self.setup_display(ha_url="https://ha.example.org")
+        data=json.loads(request(self.port,"/api/panel")[1])
+        self.assertEqual(data["cards"][0]["dashboard_url"],"")
+        self.assertEqual(data["dashboard"]["state"],"disabled")
+    def test_dashboard_enabled(self):
+        self.setup_display(embed=True,ha_url="https://ha.example.org")
+        data=json.loads(request(self.port,"/api/panel")[1])
+        self.assertEqual(data["cards"][0]["dashboard_url"],"https://ha.example.org/dashboard-panel/wetter")
+        self.assertFalse(data["dashboard"]["frame_policy_verified"])
+        self.assertFalse(data["control_enabled"])
+        conn=http.client.HTTPConnection("127.0.0.1",self.port,timeout=5)
+        try:
+            conn.request("GET","/")
+            response=conn.getresponse()
+            self.assertIn("frame-src https://ha.example.org",response.getheader("Content-Security-Policy"))
+            response.read()
+        finally:
+            conn.close()
     def test_invalid_settings(self):
         for bad in ({"bind":"0.0.0.0"},{"bind":"8.8.8.8"},{"bind":"192.168.1.5","control":True},{"port":8766},{"tls":"true"}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 web_settings.validate(bad)
+
+class DashboardValidation(unittest.TestCase):
+    def test_relative_and_absolute(self):
+        self.assertEqual(ha_dashboard.normalize_path("/lovelace/0","https://ha.example.org"),"/lovelace/0")
+        self.assertEqual(ha_dashboard.normalize_path("https://ha.example.org/dashboard-panel/wetter","https://ha.example.org"),"/dashboard-panel/wetter")
+    def test_invalid_paths(self):
+        for path in ("//other.example/lovelace/0","https://other.example/lovelace/0","/api/states","/lovelace/../secret","/lovelace/0?token=x","/lovelace/0#x","/lovelace/%2f"):
+            with self.subTest(path=path),self.assertRaises(ValueError):
+                ha_dashboard.normalize_path(path,"https://ha.example.org")
+    def test_mixed_content(self):
+        info=ha_dashboard.status("http://ha.example.org:8123",{"enabled":True,"tls":True,"ha_embed":True})
+        self.assertEqual(info["state"],"mixed_content")
+        self.assertEqual(info["origin"],"")
+    def test_bad_origin(self):
+        for url in ("https://user:pass@ha.example.org","https://ha.example.org:99999","https://ha.example.org/path","https://ha.example.org/?token=x"):
+            self.assertEqual(ha_dashboard.origin(url),"")
 
 if __name__=="__main__":
     unittest.main()
