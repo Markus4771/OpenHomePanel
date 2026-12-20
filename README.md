@@ -1,42 +1,66 @@
-# OpenHeatingControl
+# OpenHomePanel
 
-Modulares Smart-Home-Bedienpanel für Raspberry Pi Zero 2 WH und AZ-Touch (320 × 240). Home Assistant soll künftig die zentrale Heizungsregelung und Hausautomation übernehmen.
+Modulares Smart-Home-Informations- und Bedienpanel für Raspberry Pi und Debian-Systeme. Home Assistant bleibt die zentrale Automatisierungsinstanz. Keine lokale Heizungsregelung und keine Relaisausgänge.
 
-## Aktueller Entwicklungsstand (V0.3.0 in Entwicklung)
+## Entwicklungsstand
 
-- Display, Touch-Kalibrierung, Hintergrundbeleuchtung und Systemdienst.
-- Rotierende Infostartseite mit Uhr, Datum und sechs Informationsmodulen.
-- Antippen öffnet Moduldetails; Pfeile und Wischgesten wechseln das Modul.
-- Keine lokale Sollwertregelung, kein aktives lokales Wochenprogramm und keine simulierten Heizwerte im Panel.
+Fortgeschrittene Alpha-Version. Die Grundfunktionen, das Webdisplay und die Administration wurden auf Raspberry Pi praktisch erprobt. Neue Sensor-/Displaytreiber, Multi-Panel-Verteilung und Installationsassistent benötigen weitere Tests.
 
-Der aktuelle Umbau und die Wischgesten müssen noch am Raspberry Pi getestet werden. Es gibt noch keine aktive Home-Assistant-Anbindung oder echte Heizungsansteuerung.
+- Rotierende Informationsmodule mit individuellen Anzeigezeiten, Uhr und Datum.
+- Home Assistant REST API für Zustände und ausdrücklich freigegebene Bedienfunktionen.
+- MQTT Auto-Discovery, acht Sensortypen und optionale Displaysteuerung.
+- Hardwareprofile, Touch-Kalibrierung, optionale PWM-Hintergrundbeleuchtung.
+- Webdisplay, HTTPS-Administration, Live-Sensordiagnose, Watchdog und Konfigurationssicherung.
+- Optionale Multi-Panel-Übersicht sowie Konfigurations- und Updatevorschläge mit Bestätigung am Zielgerät.
 
-## Installation und Aktualisierung
+## Neuinstallation
 
-Erstinstallation: `bash scripts/install.sh`, anschließend `bash scripts/install-service.sh`.
+Voraussetzung: Debian oder Raspberry Pi OS mit systemd, normaler Benutzer mit sudo-Rechten, Internetzugang zu Paketquellen und GitHub.
 
-Bestehende Installation aktualisieren:
+```bash
+git clone https://github.com/Markus4771/OpenHomePanel.git
+cd OpenHomePanel
+bash scripts/install.sh
+```
+
+Der Assistent bietet AZ-Touch, Headless/Webpanel und Linux-Framebuffer an. Er richtet Python, Hardwareprofil, Webdienste und Systemd-Dienst ein. Bestehende Konfigurationsdateien werden nicht überschrieben. Bei einer VM wird Headless empfohlen. Beim Framebuffer sind ein unterstütztes /dev/fb0 und entsprechende Zugriffsrechte erforderlich. Weitere Display- und Sensorhardware kann zusätzliche Kernel-/GPIO-Konfiguration erfordern.
+
+Administrator: `admin`. Passwort ausschließlich am Gerät auslesen:
+
+```bash
+cat ~/.config/openheatingcontrol/admin.password
+```
+
+Standardmäßig sind die Webdienste nur über localhost erreichbar. Für den Adminzugriff vom Arbeitsplatz:
+
+```bash
+ssh -L 8766:127.0.0.1:8766 BENUTZER@PANEL-IP
+```
+
+Dann http://127.0.0.1:8766/admin öffnen. Optional kann der Assistent HTTPS auf einer konkreten privaten LAN-Adresse einrichten. Das selbstsignierte Zertifikat vor dem Vertrauen anhand des angezeigten SHA-256-Fingerabdrucks überprüfen. Nicht öffentlich ins Internet freigeben.
+
+## Bestehende Installation aktualisieren
+
+Ältere Installationen behalten ihren bisherigen Verzeichnispfad und Dienstnamen:
 
 ```bash
 cd ~/OpenHeatingControl
 bash scripts/update.sh
 ```
 
-Status: `systemctl status openheatingcontrol`.
+Reine Codeupdates können alternativ in der Administration installiert werden. Änderungen an Installationsskripten, Systemd oder Abhängigkeiten erfordern das CLI-Update.
 
-## Roadmap
+```bash
+systemctl status openheatingcontrol --no-pager
+journalctl -u openheatingcontrol -n 50 --no-pager
+```
 
-| Version | Ziel |
-| --- | --- |
-| 0.3.0 | Modulare Startseite, Seitennavigation und konfigurierbare Module |
-| 0.4.0 | Bidirektionale Home-Assistant-Anbindung, MQTT, Hausmodus |
-| 0.5.0 | MLX90614, Heizungsintegration und Wochenprogramm in Home Assistant |
-| 0.6.0 | Wetter, Außentemperatur, Müllabfuhr, Alarmstatus und Energie |
-| 0.7.0 | Webkonfiguration für Module und Entitätszuordnung |
-| 1.0.0 | Sicherheit, Installation, Dokumentation und Gehäuse |
+## Konfiguration und Sicherheit
 
-## Zielarchitektur und Sicherheit
+Konfigurationsdateien: `~/.config/openheatingcontrol/`. Zugangsdaten-Dateien separat sichern und mit Modus 600 schützen. Home Assistant und MQTT werden anschließend über die Administration eingerichtet. Für mehrere Panels eindeutige MQTT-Geräte-IDs und passende Broker-ACLs verwenden. Konfigurations- und Updatevorschläge erfordern authentifiziertes MQTT mit TLS und lokale Zustimmung; Absenderangaben allein sind kein Identitätsnachweis.
 
-Home Assistant übernimmt die Heizungsregelung und Wochenprogramme. Das Panel übernimmt Anzeige, Bedienung und Temperaturmessung. Eine lokale Ersatzregelung ist nicht vorgesehen. Bei Verbindungsverlust sollen Daten als nicht verfügbar gekennzeichnet und Steuerbefehle gesperrt werden. Eine unabhängige thermische Absicherung und ein geprüfter Abschaltmechanismus am Shelly sind vor Aktivierung der Heizung erforderlich.
+Bei Verbindungsverlust werden HA-Daten als nicht verfügbar gekennzeichnet und Steuerbefehle gesperrt. Die unabhängige thermische Absicherung und ein geprüfter Abschaltmechanismus am Shelly sind vor Aktivierung der Heizung erforderlich.
 
-Bis dahin bleiben alle Heizungs-Ausgänge deaktiviert.
+## Offene Arbeiten
+
+Automatisierte Tests, Hardware-/Integrationstests, Installationsprüfung auf frischem Debian/Raspberry Pi OS, weitere Dokumentation und abschließend das Designmodul.
