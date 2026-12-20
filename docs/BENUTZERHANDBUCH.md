@@ -100,7 +100,7 @@ Aus deaktiviert die Animationen. Automatisch wählt nach Datum/Jahreszeit, beisp
 
 Intensität 10–100 % (wirkt derzeit vor allem auf Partikelanzahl); Wiederholung 30, 60, 300 oder 600 Sekunden. Jeder Effekt läuft für zehn Sekunden je Intervall. Auf dem TFT bis ca. 4 Bilder/s, im Browser eigener Canvas-Timer. Effekte sind auf die Startseite begrenzt und pausieren bei ausgeschaltetem TFT bzw. in Detailansichten. Browser berücksichtigt reduzierte Bewegung. Die Motive sind kleine dekorative Szenen; kein Vollbild-Bildschirmschoner.
 
-Mehrfachauswahl, eigene Designprofile, Animationsimport, freie Zeitplanung, HA-gesteuerte Effekte und animierte Vorschau sind noch nicht implementiert.
+Unter Eigene Designprofile können bis zu 50 benannte Profile gespeichert, geladen, gelöscht und als JSON exportiert/importiert werden. Importdateien bis 32 KiB, keine ausführbaren Inhalte. Laden und Importieren aktivieren kein Design; danach ausdrücklich Design speichern. Überschreiben erfordert Bestätigung. Mehrfachauswahl, Animationsimport, freie Zeitplanung, HA-gesteuerte Effekte und animierte Vorschau sind noch nicht implementiert.
 
 ## 7. Multi-Panel
 
@@ -112,9 +112,9 @@ Konfigurations- und Updatevorschläge erfordern zusätzlich aktivierte Sende-/Em
 
 Versionsprüfung durchführen, Codeupdate bestätigen, Wiederverbindungsstatus kontrollieren. Für Abhängigkeiten/Systemdateien die [Installationsanleitung](INSTALLATION.md) beachten. Bei Bedarf Dienst neu starten und Protokoll lesen.
 
-Softwaretests starten und Ergebnis abwarten. Tests dürfen gleichzeitig nicht erneut gestartet werden; administrative Updates/Neustarts sind während des Testlaufs gesperrt. 26 Tests wurden vor den jüngsten Design-/Animationsänderungen auf dem Raspberry erfolgreich ausgeführt; aktuelle Version erneut prüfen. Kein Ersatz für Hardwaretests.
+Softwaretests starten und Ergebnis abwarten. Tests dürfen gleichzeitig nicht erneut gestartet werden; administrative Updates/Neustarts sind während des Testlaufs gesperrt. 36 Tests sind jetzt vorgesehen; 26 Tests wurden vor den jüngsten Design-/Animationsänderungen auf dem Raspberry erfolgreich ausgeführt; aktuelle Version erneut prüfen. Kein Ersatz für Hardwaretests.
 
-Sicherung erstellt lokale Konfigurationssnapshots. Vor Wiederherstellung wird ein Rücksicherungspunkt erstellt. Die Auswahl umfasst panel.json, mqtt.json, sensors.json, hardware.json, state.json und hardware-profiles.json. Web-/Designkonfiguration und Zugangsdaten separat sichern. Sicherung auf demselben Gerät ist kein Ersatz für ein externes, verschlüsseltes Backup.
+Sicherung erstellt lokale Konfigurationssnapshots. Vor Wiederherstellung wird ein Rücksicherungspunkt erstellt. Die Auswahl umfasst panel.json, mqtt.json, sensors.json, hardware.json, state.json und hardware-profiles.json. Neue Sicherungen (Format 2) enthalten zusätzlich web.json, design.json und design-profiles.json. Format 1 lässt diese Dateien unverändert. Zugangsdaten separat sichern. Sicherung auf demselben Gerät ist kein Ersatz für ein externes, verschlüsseltes Backup.
 
 ## 9. Sicherheit
 
