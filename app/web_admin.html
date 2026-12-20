@@ -4,7 +4,9 @@
 <section><h2>Home Assistant</h2><label>Server-URL<input id="url" placeholder="https://homeassistant.example"></label><label>Long-lived Access Token<input id="token" type="password" autocomplete="new-password" placeholder="Leer lassen, um vorhandenen Token zu behalten"></label><label><input id="http" type="checkbox"> Unverschlüsseltes HTTP ausdrücklich zulassen (nur vertrauenswürdiges Netz)</label><button id="test">Verbindung testen und Entitäten laden</button><small id="count"></small><datalist id="entities"></datalist></section>
 <section><h2>Zeiten</h2><div class="row"><label>Aktualisierung (Sekunden)<input id="poll" type="number" min="5" max="300" value="10"></label><label>Modulwechsel (Sekunden)<input id="rotate" type="number" min="3" max="300" value="10"></label></div></section>
 <section><h2>Informationsmodule</h2><div id="modules"></div><button id="add">+ Modul hinzufügen</button></section>
-<button id="save">Konfiguration speichern</button><p id="message" role="status"></p></main><script>
+<button id="save">Konfiguration speichern</button><p id="message" role="status"></p>
+<section><h2>MQTT-Broker</h2><div id="mqttFields"></div><p><small>Bei deaktiviertem TLS werden Zugangsdaten unverschlüsselt zum Broker übertragen. TLS bevorzugen.</small></p><button id="mqttTest" disabled>MQTT-Verbindung testen</button><button id="mqttSave" disabled>MQTT speichern</button><p id="mqttMessage" role="status"></p></section>
+<section><h2>Sensoren</h2><div id="sensors"></div><button id="addMotion" disabled>+ Bewegungsmelder</button><button id="addFloor" disabled>+ MLX90614</button><button id="sensorSave" disabled>Sensoren speichern</button><p id="sensorMessage" role="status"></p><small>Sensor-IDs möglichst nicht ändern. Deaktivierte Sensoren werden beim nächsten MQTT-Verbindungsaufbau aus Discovery entfernt.</small></section></main><script>
 "use strict";
 const el=id=>document.getElementById(id);let csrf="",ready=false,busy=false;
 function field(parent,title,key,value,type="text"){const l=document.createElement("label");l.textContent=title+" ";const i=document.createElement("input");i.type=type;i.dataset.key=key;if(type==="checkbox")i.checked=!!value;else i.value=value??"";if(key==="entity")i.setAttribute("list","entities");l.append(i);parent.append(l);return i}
@@ -16,4 +18,33 @@ async function request(path){if(!ready||busy)return;busy=true;el("test").disable
 try{const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Token":csrf},body:JSON.stringify(data())});const j=await r.json();if(!r.ok)throw Error(j.error||"Fehler");if(j.entities){el("entities").replaceChildren();for(const e of j.entities){const o=document.createElement("option");o.value=e.id;o.label=e.name;el("entities").append(o)}el("count").textContent=j.entities.length+" Entitäten geladen";el("message").textContent="Verbindung erfolgreich"}else{el("token").value="";el("message").textContent="Gespeichert. Panel-Dienst neu starten."}}catch(e){el("message").textContent=e.message}finally{busy=false;el("test").disabled=el("save").disabled=false}}
 el("add").onclick=()=>addModule({title:"Neues Modul"});el("test").onclick=()=>request("/api/test");el("save").onclick=()=>request("/api/save");el("test").disabled=el("save").disabled=true;
 (async()=>{try{const r=await fetch("/api/config");if(!r.ok)throw Error("Konfiguration nicht geladen");const j=await r.json();csrf=j.csrf;const c=j.config;el("url").value=c.ha_url||"";el("http").checked=!!c.allow_insecure_http;el("poll").value=c.poll_seconds||10;el("rotate").value=c.rotate_seconds||10;for(const m of c.modules||[])addModule(m);ready=true;el("test").disabled=el("save").disabled=false}catch(e){el("message").textContent=e.message}})();
+function values(parent){return Object.fromEntries(Array.from(parent.querySelectorAll("input"),i=>[i.dataset.key,i.type==="checkbox"?i.checked:i.type==="number"?Number(i.value):i.value.trim()]))}
+function addSensor(s){
+ const d=document.createElement("div");d.className="module";
+ const h=document.createElement("strong");h.textContent=s.type==="motion"?"PIR-Bewegungsmelder":"MLX90614 – Bodentemperatur";d.append(h);
+ d.dataset.type=s.type;field(d,"Sensor-ID","id",s.id);field(d,"Name","name",s.name??s.id);field(d,"Aktiv","enabled",s.enabled,"checkbox");
+ const i=field(d,"Messintervall (Sekunden)","interval",s.interval??5,"number");i.min="0.1";i.step="0.1";i.max="3600";
+ if(s.type==="motion"){field(d,"BCM GPIO","pin",s.pin??23,"number")}
+ else{field(d,"I²C-Bus","bus",s.bus??1,"number");field(d,"I²C-Adresse (hex)","address",s.address??"0x5a")}
+ el("sensors").append(d)
+}
+let peripheralsBusy=false;
+async function peripheralRequest(path,payload,message){
+ if(peripheralsBusy||!csrf)return;peripheralsBusy=true;
+ const buttons=["mqttTest","mqttSave","sensorSave","addMotion","addFloor"];for(const id of buttons)el(id).disabled=true;
+ el(message).textContent="Anfrage läuft";
+ try{const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Token":csrf},body:JSON.stringify(payload)});const j=await r.json();if(!r.ok)throw Error(j.error||"Fehler");el(message).textContent=j.connected?"MQTT-Verbindung erfolgreich":"Gespeichert. Panel-Dienst neu starten.";if(path==="/api/mqtt/save")el("mqttFields").querySelector('[data-key="password"]').value=""}
+ catch(e){el(message).textContent=e.message}
+ finally{peripheralsBusy=false;for(const id of buttons)el(id).disabled=false}
+}
+el("mqttTest").onclick=()=>peripheralRequest("/api/mqtt/test",values(el("mqttFields")),"mqttMessage");
+el("mqttSave").onclick=()=>peripheralRequest("/api/mqtt/save",values(el("mqttFields")),"mqttMessage");
+el("sensorSave").onclick=()=>peripheralRequest("/api/sensors/save",{sensors:Array.from(el("sensors").children,d=>({...values(d),type:d.dataset.type}))},"sensorMessage");
+el("addMotion").onclick=()=>addSensor({type:"motion",id:"motion_"+Date.now(),enabled:false,interval:0.2,pin:23});
+el("addFloor").onclick=()=>addSensor({type:"mlx90614",id:"floor_"+Date.now(),enabled:false,interval:5,bus:1,address:"0x5a"});
+(async()=>{try{
+ const r=await fetch("/api/peripherals");if(!r.ok)throw Error("Peripherie-Konfiguration nicht geladen");const j=await r.json();const m=j.mqtt,p=el("mqttFields");
+ field(p,"MQTT aktiv","enabled",m.enabled,"checkbox");field(p,"Geräte-ID (eindeutig pro Panel)","device_id",m.device_id);field(p,"Gerätename","name",m.name);field(p,"Broker-Hostname oder IP","host",m.host);field(p,"Port","port",m.port,"number");field(p,"TLS verwenden","tls",m.tls,"checkbox");field(p,"Benutzername","username",m.username);const pw=field(p,"Passwort (leer = behalten)","password","","password");pw.autocomplete="new-password";
+ for(const s of j.sensors)addSensor(s);for(const id of ["mqttTest","mqttSave","sensorSave","addMotion","addFloor"])el(id).disabled=false
+ }catch(e){el("mqttMessage").textContent=e.message}})();
 </script></body></html>
