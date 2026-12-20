@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenHomePanel</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#fff;font:18px system-ui,sans-serif;touch-action:pan-y}main{max-width:740px;margin:auto;padding:16px;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:14px}header,nav{display:flex;justify-content:space-between;align-items:center;gap:10px}#clock{text-align:center;font-size:clamp(42px,12vw,86px);font-variant-numeric:tabular-nums}#date{text-align:center;color:#aabaca}article{background:#294252;border-radius:12px;padding:24px;text-align:center;min-height:180px;overflow-wrap:anywhere}h2{margin:0 0 16px}#value{font-size:clamp(24px,6vw,48px)}button{background:#405b6b;color:white;border:1px solid #6c8492;border-radius:8px;min-height:48px;padding:10px 18px;font:inherit;cursor:pointer}button:disabled{opacity:.5}#controls{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}#position,#feedback{text-align:center;color:#aabaca;min-height:24px}#status{font-size:14px}button:focus-visible{outline:3px solid white}#detail{width:100%;margin-top:12px}
+</style></head>
+<body><main>
+<header><strong>OpenHomePanel</strong><span id="status">HA: offline</span></header>
+<div id="clock"></div><div id="date"></div>
+<article id="card"><h2 id="title">Verbindung wird aufgebaut</h2><div id="value"></div><div id="target"></div><div id="controls"></div><div id="feedback" aria-live="polite"></div><button id="detail">Details</button></article>
+<div id="position"></div><nav><button id="prev" aria-label="Vorheriges Modul">‹</button><button id="pause">Pause</button><button id="next" aria-label="Nächstes Modul">›</button></nav>
+</main><script>
+"use strict";
+const el=id=>document.getElementById(id);
+let data=null,index=0,detail=false,paused=false,busy=false,deadline=0,startX=null;
+const clock=()=>{const now=new Date();el("clock").textContent=now.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});el("date").textContent=now.toLocaleDateString("de-DE")};
+function reset(){deadline=Date.now()+(detail?30:(data?.rotate_seconds||10))*1000}
+function move(delta){if(!data?.cards.length)return;index=(index+delta+data.cards.length)%data.cards.length;detail=false;reset();render()}
+function render(){
+  const cards=data?.cards||[];if(!cards.length)return;
+  index%=cards.length;const c=cards[index];
+  el("status").textContent=data.online?"HA: online":"HA: offline";el("status").style.color=data.online?"#7ce4a2":"#ffb45c";
+  el("title").textContent=c.title;el("value").textContent=c.value;
+  el("target").textContent=detail&&c.target!=null?"Soll: "+c.target+"°":"";
+  el("position").textContent=(index+1)+" / "+cards.length;
+  el("detail").textContent=detail?"Zurück":"Details";
+  el("pause").textContent=paused?"Fortsetzen":"Pause";
+  el("feedback").textContent=detail?(c.feedback||c.entity||"Keine Entität zugewiesen"):"";
+  el("controls").replaceChildren();
+  if(detail&&data.control_enabled)for(const ctrl of c.controls||[]){
+    const b=document.createElement("button");b.textContent=ctrl.label;b.disabled=busy;
+    b.onclick=()=>send(index,ctrl.value);el("controls").append(b);
+  }
+}
+async function refresh(){
+  try{const r=await fetch("/api/panel",{cache:"no-store"});if(!r.ok)throw Error();data=await r.json();render()}
+  catch{data=null;el("status").textContent="Panel offline";el("controls").replaceChildren();el("value").textContent="Nicht verfügbar";el("target").textContent="";el("feedback").textContent=""}
+}
+async function send(i,value){
+  if(busy||!data?.control_enabled)return;
+  busy=true;reset();render();
+  try{const r=await fetch("/api/command",{method:"POST",headers:{"Content-Type":"application/json","X-Panel-Token":data.csrf},body:JSON.stringify({index:i,value})});if(!r.ok)throw Error();await refresh()}
+  catch{el("feedback").textContent="Befehl nicht angenommen"}
+  finally{busy=false;for(const b of el("controls").children)b.disabled=false}
+}
+el("prev").onclick=()=>move(-1);el("next").onclick=()=>move(1);
+el("pause").onclick=()=>{paused=!paused;reset();render()};
+el("detail").onclick=()=>{detail=!detail;reset();render()};
+el("card").addEventListener("pointerdown",e=>{startX=e.clientX});
+el("card").addEventListener("pointerup",e=>{if(startX!==null&&Math.abs(e.clientX-startX)>70)move(e.clientX<startX?1:-1);startX=null});
+document.addEventListener("keydown",e=>{if(e.key==="ArrowLeft")move(-1);if(e.key==="ArrowRight")move(1)});
+clock();reset();refresh();setInterval(clock,1000);setInterval(refresh,2000);
+setInterval(()=>{if(Date.now()<deadline||busy)return;if(detail){detail=false;reset();render()}else if(!paused)move(1)},250);
+</script></body></html>
