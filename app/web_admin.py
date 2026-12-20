@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from app.panel_core import CONFIG, DEFAULTS, ENTITY, PanelCore
-from app import admin_sensors, admin_system, admin_maintenance
+from app import admin_sensors, admin_system, admin_maintenance, admin_update
 
 LOG = logging.getLogger(__name__)
 PAGE = Path(__file__).with_name("web_admin.html")
@@ -166,6 +166,8 @@ def start_admin():
             path = urlsplit(self.path).path
             if path in ("/", "/admin"):
                 return self.reply(200, PAGE.read_bytes(), True)
+            if path == "/api/maintenance/update":
+                return self.reply(200, admin_update.status())
             if path in ("/api/maintenance", "/api/maintenance/check", "/api/maintenance/logs"):
                 try:
                     result = admin_maintenance.logs() if path.endswith("/logs") else admin_maintenance.versions(path.endswith("/check"))
@@ -194,7 +196,7 @@ def start_admin():
                 return
             if self.headers.get("Origin") not in origins or self.headers.get("X-Admin-Token") != csrf:
                 return self.reply(403, {"error": "Request rejected"})
-            if self.path not in ("/api/test", "/api/save", "/api/mqtt/test", "/api/mqtt/save", "/api/sensors/save", "/api/hardware/save", "/api/maintenance/restart"):
+            if self.path not in ("/api/test", "/api/save", "/api/mqtt/test", "/api/mqtt/save", "/api/sensors/save", "/api/hardware/save", "/api/maintenance/restart", "/api/maintenance/update"):
                 return self.reply(404, {"error": "Not found"})
             try:
                 size = int(self.headers.get("Content-Length", "0"))
@@ -204,7 +206,13 @@ def start_admin():
                 with lock:
                     if self.path in ("/api/test", "/api/save"):
                         result = process(data, self.path == "/api/save")
+                    elif self.path == "/api/maintenance/update":
+                        if data.get("confirm") is not True:
+                            raise ValueError("Confirmation required")
+                        result = admin_update.start()
                     elif self.path == "/api/maintenance/restart":
+                        if admin_update.status()["state"] == "running":
+                            raise ValueError("Update running")
                         if data.get("confirm") is not True:
                             raise ValueError("Confirmation required")
                         result = admin_maintenance.restart()
