@@ -8,28 +8,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from app.panel_core import CONFIG
+from app import web_settings
 
 LOG = logging.getLogger(__name__)
 PAGE = Path(__file__).with_name("web_display.html")
 
 
 def start_web(core):
-    path = CONFIG.parent / "web.json"
-    cfg = json.loads(path.read_text()) if path.exists() else {}
-    if not cfg.get("enabled", False):
+    cfg = web_settings.load()
+    if not cfg["enabled"]:
         return None
-    port = int(cfg.get("port", 8765))
-    if not 1024 <= port <= 65535:
-        raise ValueError("Invalid web port")
-    bind = str(cfg.get("bind", "127.0.0.1"))
-    address = ipaddress.IPv4Address(bind)
-    lan = not address.is_loopback
-    if lan and (not address.is_private or address.is_unspecified):
-        raise ValueError("Use a specific private LAN IPv4 address")
-    if lan and cfg.get("control", False):
-        raise ValueError("LAN control requires authenticated access (not implemented)")
-    origin = f"http://{bind}:{port}"
-    control_enabled = bool(cfg.get("control", False)) and not lan
+    bind,port=cfg["bind"],cfg["port"]
+    lan=not ipaddress.IPv4Address(bind).is_loopback
+    ctx=web_settings.context(cfg)
+    scheme="https" if ctx else "http"
+    origin=f"{scheme}://{bind}:{port}"
+    control_enabled=cfg["control"] and not lan
     token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
@@ -70,7 +64,7 @@ def start_web(core):
             self.reply(404, {"error": "Not found"})
 
         def do_POST(self):
-            if not self.valid_host() or self.headers.get("Origin") not in (origin, f"http://localhost:{port}") or self.headers.get("X-Panel-Token") != token:
+            if not self.valid_host() or self.headers.get("Origin") not in (origin, f"{scheme}://localhost:{port}") or self.headers.get("X-Panel-Token") != token:
                 return self.reply(403, {"error": "Request rejected"})
             if self.path != "/api/command":
                 return self.reply(404, {"error": "Not found"})
@@ -94,6 +88,12 @@ def start_web(core):
             self.connection.settimeout(5)
 
     server = ThreadingHTTPServer((bind, port), Handler)
+    if ctx:
+        try:
+            server.socket=ctx.wrap_socket(server.socket,server_side=True)
+        except Exception:
+            server.server_close()
+            raise
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     LOG.info("Web display listening on %s", origin)
