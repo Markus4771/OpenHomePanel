@@ -11,7 +11,7 @@
 <body><main>
 <header><strong>OpenHomePanel</strong><span id="status">HA: offline</span></header>
 <div id="clockArea"><canvas id="effectCanvas" width="320" height="100" aria-hidden="true"></canvas><div id="clock"></div><div id="date"></div></div>
-<article id="card"><h2 id="title">Verbindung wird aufgebaut</h2><div id="value"></div><div id="haView" hidden><div id="haFrameHost"></div><a id="haOpen" target="_blank" rel="noopener noreferrer">In Home Assistant öffnen</a><p style="font-size:13px">Falls die Ansicht leer bleibt: HA-Anmeldung, HTTPS und Einbettungsfreigabe prüfen. Die Entitätsanzeige bleibt verfügbar.</p></div><div id="target"></div><div id="controls"></div><div id="feedback" aria-live="polite"></div><button id="detail">Details</button></article>
+<article id="card"><h2 id="title">Verbindung wird aufgebaut</h2><div id="value"></div><div id="haView" hidden><div id="haFrameHost"></div><a id="haOpen" target="_blank" rel="noopener noreferrer">In Home Assistant öffnen</a><p id="haFrameStatus" role="status" style="font-size:13px"></p><button id="haReload" type="button">HA-Ansicht neu laden</button><p style="font-size:13px">Falls die Ansicht leer bleibt: HA-Anmeldung, HTTPS und Einbettungsfreigabe prüfen. Die Entitätsanzeige bleibt verfügbar.</p></div><p id="haUnavailable" role="status" hidden></p><div id="target"></div><div id="controls"></div><div id="feedback" aria-live="polite"></div><button id="detail">Details</button></article>
 <div id="position"></div><nav><button id="prev" aria-label="Vorheriges Modul">‹</button><button id="pause">Pause</button><button id="next" aria-label="Nächstes Modul">›</button></nav>
 </main><script>
 "use strict";
@@ -30,10 +30,11 @@ function applyDesign(t){
  if(Number.isInteger(t.radius)&&t.radius>=0&&t.radius<=16)root.style.setProperty("--radius",t.radius+"px");
  document.body.dataset.layout=t.layout==="value_focus"?"value_focus":"standard";
 }
-let currentDashboard="";
+let currentDashboard="",frameTimer=null;
 function dashboard(url){
  if(url===currentDashboard)return;
  currentDashboard=url;
+ clearTimeout(frameTimer);
  el("haFrameHost").replaceChildren();
  el("haView").hidden=!url;
  if(!url){el("haOpen").removeAttribute("href");return}
@@ -41,15 +42,22 @@ function dashboard(url){
  frame.id="haFrame";frame.title="Originale Home-Assistant-Ansicht";
  frame.sandbox="allow-scripts allow-same-origin";
  frame.referrerPolicy="no-referrer";frame.tabIndex=-1;frame.setAttribute("inert","");
+ el("haFrameStatus").textContent="Ansicht wird geladen …";
+ frame.addEventListener("load",()=>{if(currentDashboard===url){clearTimeout(frameTimer);el("haFrameStatus").textContent="Frame geladen; sichtbare HA-Karte bitte prüfen."}});
+ frameTimer=setTimeout(()=>{if(currentDashboard===url)el("haFrameStatus").textContent="Noch keine Lademeldung. HA direkt öffnen oder neu laden."},10000);
  frame.src=url;el("haFrameHost").append(frame);
  el("haOpen").href=url;
 }
+el("haReload").onclick=()=>{const url=currentDashboard;if(url){dashboard("");dashboard(url);reset()}};
 function render(){
   const cards=data?.cards||[];if(!cards.length)return;
   index%=cards.length;const c=cards[index];
   el("status").textContent=data.online?"HA: online":"HA: offline";applyDesign(data.design);el("status").style.color=data.online?"var(--accent)":"var(--warning)";
   el("title").textContent=c.title;el("value").textContent=c.value;
   dashboard(!detail&&data.online?c.dashboard_url||"":"");
+  const reason=!data.online?"HA offline":({web_disabled:"Webdisplay deaktiviert",disabled:"HA-Einbettung deaktiviert",ha_missing:"HA-Adresse fehlt",mixed_content:"HA benötigt HTTPS"})[c.dashboard_state];
+  el("haUnavailable").hidden=!c.dashboard_path||!reason||detail;
+  el("haUnavailable").textContent=reason||"";
   el("target").textContent=detail&&c.target!=null?"Soll: "+c.target+"°":"";
   el("position").textContent=(index+1)+" / "+cards.length;
   el("detail").textContent=detail?"Zurück":"Details";
