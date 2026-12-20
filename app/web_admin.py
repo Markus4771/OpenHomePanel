@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from app.panel_core import CONFIG, DEFAULTS, ENTITY, PanelCore
-from app import admin_sensors, admin_system, admin_maintenance, admin_update, admin_backup, touch_calibration, admin_profiles, sensor_diagnostics
+from app import admin_sensors, admin_system, admin_maintenance, admin_update, admin_backup, touch_calibration, admin_profiles, sensor_diagnostics, panel_fleet
 
 LOG = logging.getLogger(__name__)
 PAGE = Path(__file__).with_name("web_admin.html")
@@ -185,6 +185,8 @@ def start_admin():
                     return self.reply(200, result)
                 except Exception as exc:
                     return self.reply(503, {"error": "Wartungsdaten nicht verfügbar (" + type(exc).__name__ + ")"})
+            if path == "/api/fleet":
+                return self.reply(200, panel_fleet.snapshot())
             if path == "/api/sensors/live":
                 return self.reply(200, sensor_diagnostics.snapshot())
             if path == "/api/system":
