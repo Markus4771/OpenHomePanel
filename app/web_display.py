@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from app.panel_core import CONFIG
-from app import web_settings
+from app import web_settings, design
 
 LOG = logging.getLogger(__name__)
 PAGE = Path(__file__).with_name("web_display.html")
@@ -59,6 +59,7 @@ def start_web(core):
                     cards = [{**card, "controls": []} for card in cards]
                 return self.reply(200, {"online": online, "cards": cards,
                                         "rotate_seconds": core.rotate_seconds,
+                                        "design": design.load(),
                                         "csrf": token,
                                         "control_enabled": control_enabled})
             self.reply(404, {"error": "Not found"})
