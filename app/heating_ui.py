@@ -17,6 +17,7 @@ from app.web_display import start_web, stop_web
 from app.web_admin import start_admin
 from app.watchdog import heartbeat
 from app.admin_maintenance import mark_ready
+from app import touch_calibration
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 @lru_cache(maxsize=16)
@@ -212,6 +213,8 @@ def main():
             print("Panel running in headless mode.",flush=True)
             while True:
                 heartbeat()
+                if touch_calibration.status()["state"] in ("requested","running"):
+                    touch_calibration.fail("Kein physisches Display verfügbar")
                 time.sleep(1)
         draw_screen(display,core,settings,timeout)
         mark_ready()
@@ -219,6 +222,19 @@ def main():
         while True:
             heartbeat()
             now=time.monotonic()
+            if touch_calibration.status()["state"] in ("requested","running"):
+                try:
+                    active=touch_calibration.step(display,touch)
+                except Exception:
+                    touch_calibration.fail("Hardwarefehler während der Kalibrierung")
+                    active=False
+                asleep=False
+                last_activity=now
+                last_refresh=0
+                next_module=now+core.rotate_seconds
+                if active:
+                    time.sleep(0.03)
+                    continue
             remote=sensors.display if sensors is not None else None
             if remote is not None:
                 for key,value in remote.drain():
