@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from app.panel_core import CONFIG, DEFAULTS, ENTITY, PanelCore
-from app import admin_sensors
+from app import admin_sensors, admin_system
 
 LOG = logging.getLogger(__name__)
 PAGE = Path(__file__).with_name("web_admin.html")
@@ -166,6 +166,12 @@ def start_admin():
             path = urlsplit(self.path).path
             if path in ("/", "/admin"):
                 return self.reply(200, PAGE.read_bytes(), True)
+            if path == "/api/system":
+                return self.reply(200, admin_system.diagnostics())
+            if path == "/api/hardware":
+                with lock:
+                    settings = admin_system.settings()
+                return self.reply(200, settings)
             if path == "/api/peripherals":
                 with lock:
                     settings = admin_sensors.public_settings()
@@ -182,7 +188,7 @@ def start_admin():
                 return
             if self.headers.get("Origin") not in origins or self.headers.get("X-Admin-Token") != csrf:
                 return self.reply(403, {"error": "Request rejected"})
-            if self.path not in ("/api/test", "/api/save", "/api/mqtt/test", "/api/mqtt/save", "/api/sensors/save"):
+            if self.path not in ("/api/test", "/api/save", "/api/mqtt/test", "/api/mqtt/save", "/api/sensors/save", "/api/hardware/save"):
                 return self.reply(404, {"error": "Not found"})
             try:
                 size = int(self.headers.get("Content-Length", "0"))
@@ -192,6 +198,8 @@ def start_admin():
                 with lock:
                     if self.path in ("/api/test", "/api/save"):
                         result = process(data, self.path == "/api/save")
+                    elif self.path == "/api/hardware/save":
+                        result = admin_system.save(data, atomic_write)
                     else:
                         result = admin_sensors.handle(self.path, data, atomic_write)
                 self.reply(200, result)
