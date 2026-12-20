@@ -15,6 +15,7 @@
 </main><script>
 "use strict";
 const el=id=>document.getElementById(id);
+let effectReceived=0;
 let data=null,index=0,detail=false,paused=false,busy=false,deadline=0,startX=null;
 const clock=()=>{const now=new Date();el("clock").textContent=now.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});el("date").textContent=now.toLocaleDateString("de-DE")};
 function reset(){deadline=Date.now()+(detail?30:(data?.cards?.[index]?.duration||data?.rotate_seconds||10))*1000}
@@ -45,7 +46,7 @@ function render(){
   }
 }
 async function refresh(){
-  try{const r=await fetch("/api/panel",{cache:"no-store"});if(!r.ok)throw Error();const first=!data;data=await r.json();render();if(first)reset()}
+  try{const r=await fetch("/api/panel",{cache:"no-store"});if(!r.ok)throw Error();const first=!data;data=await r.json();effectReceived=performance.now();render();if(first)reset()}
   catch{data=null;el("status").textContent="Panel offline";el("controls").replaceChildren();el("value").textContent="Nicht verfügbar";el("target").textContent="";el("feedback").textContent=""}
 }
 async function send(i,value){
@@ -65,8 +66,9 @@ function effectsFrame(){
  const ctx=el("effectCanvas").getContext("2d");ctx.clearRect(0,0,320,100);
  const t=data?.design;
  if(!t||detail||document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches||!data.effect||data.effect==="off")return;
- const now=new Date(),elapsed=(now.getHours()*3600+now.getMinutes()*60+now.getSeconds()+now.getMilliseconds()/1000)%t.effect_interval;
- if(elapsed>=10)return;
+ const rawElapsed=data.effect_elapsed+(performance.now()-effectReceived)/1000;
+ if(!Number.isFinite(rawElapsed)||rawElapsed>=t.effect_duration)return;
+ const elapsed=rawElapsed*t.effect_speed/100;
  const n=2+Math.floor(t.effect_intensity/10);
  for(let i=0;i<n;i++){
   const x=10+((i*19+Math.floor(5*Math.sin(elapsed+i))+47)%47)+(i%2?258:0),y=8+(i*17+elapsed*(9+i%3*3))%80;
