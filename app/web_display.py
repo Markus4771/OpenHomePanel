@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from app.panel_core import CONFIG
-from app import web_settings, design, design_effects
+from app import web_settings, design, design_effects, ha_dashboard
 
 LOG = logging.getLogger(__name__)
 PAGE = Path(__file__).with_name("web_display.html")
@@ -25,20 +25,8 @@ def start_web(core):
     origin=f"{scheme}://{bind}:{port}"
     control_enabled=cfg["control"] and not lan
     token = secrets.token_urlsafe(32)
-    # No proxying or forwarding HA credentials. Only the configured HA origin.
-    ha_origin=""
-    if cfg.get("ha_embed") and getattr(core,"url",""):
-        u=urlsplit(core.url)
-        if u.scheme in ("https","http") and u.hostname and not u.username and not u.password:
-            host=u.hostname
-            if ":" in host:
-                host="["+host+"]"
-            import re
-            if re.fullmatch(r"[a-zA-Z0-9.:-]+",u.hostname):
-                ha_origin=f"{u.scheme}://{host}"+(f":{u.port}" if u.port else "")
-    # HTTPS pages cannot embed insecure HTTP dashboards.
-    if scheme=="https" and ha_origin.startswith("http:"):
-        ha_origin=""
+    dashboard_info=ha_dashboard.status(getattr(core,"url",""),cfg)
+    ha_origin=dashboard_info["origin"]
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -71,7 +59,7 @@ def start_web(core):
                 online, cards = core.snapshot()
                 if lan:
                     cards = [{**card, "controls": []} for card in cards]
-                cards=[{**card,"dashboard_url":ha_origin+card["dashboard_path"] if ha_origin and card.get("dashboard_path") else ""} for card in cards]
+                cards=[ha_dashboard.card_view(card,dashboard_info) for card in cards]
                 theme=design.load()
                 effect,elapsed=design_effects.phase(theme)
                 return self.reply(200, {"online": online, "cards": cards,
@@ -80,7 +68,8 @@ def start_web(core):
                                         "effect": effect,
                                         "effect_elapsed": elapsed,
                                         "csrf": token,
-                                        "control_enabled": control_enabled})
+                                        "control_enabled": control_enabled,
+                                        "dashboard": dashboard_info})
             self.reply(404, {"error": "Not found"})
 
         def do_POST(self):
