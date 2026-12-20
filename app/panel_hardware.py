@@ -71,6 +71,22 @@ class XPT2046Touch:
     def read(self, gesture=False):
         return _press(self.bus, gesture, self.irq, self.cfg["affine"])
 
+    def raw_sample(self):
+        from app.touch_test import read_adc
+        values=[]
+        for _ in range(12):
+            if not self.pressed():
+                break
+            rx,ry=read_adc(self.bus,0xD0),read_adc(self.bus,0x90)
+            if 0<rx<4095 and 0<ry<4095:
+                values.append((rx,ry))
+            time.sleep(0.01)
+        if len(values)<5:
+            return None
+        if any(max(p[i] for p in values)-min(p[i] for p in values)>160 for i in (0,1)):
+            return None
+        return tuple(int(median(p[i] for p in values)) for i in (0,1))
+
 
 def _press(bus, gesture, irq, affine):
     import RPi.GPIO as GPIO
