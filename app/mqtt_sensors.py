@@ -6,6 +6,7 @@ import threading
 import time
 from pathlib import Path
 from app.sensors import SensorManager
+from app import sensor_diagnostics
 from app.mqtt_display import DisplayMQTT, clear_discovery
 
 LOG = logging.getLogger(__name__)
@@ -97,6 +98,7 @@ class SensorBridge:
 
     def on_connect(self, client, userdata, flags, reason_code, properties):
         if reason_code.is_failure:
+            sensor_diagnostics.mqtt("error", str(reason_code))
             LOG.warning("MQTT connection refused: %s", reason_code)
             return
         self.discovery()
@@ -107,6 +109,7 @@ class SensorBridge:
         client.subscribe("homeassistant/status", qos=1)
         client.publish(self.base + "/status", "online", qos=1, retain=True)
         self.connected.set()
+        sensor_diagnostics.mqtt("connected")
 
     def on_message(self, client, userdata, message):
         if self.display is not None:
@@ -114,6 +117,7 @@ class SensorBridge:
 
     def on_disconnect(self, client, userdata, flags, reason_code, properties):
         self.connected.clear()
+        sensor_diagnostics.mqtt("disconnected", str(reason_code))
 
     def publish(self, config, value):
         if not self.connected.is_set():
@@ -129,6 +133,7 @@ class SensorBridge:
                             qos=1, retain=True)
 
     def start(self):
+        sensor_diagnostics.mqtt("connecting")
         self.client.connect_async(self.cfg["host"], int(self.cfg.get("port", 8883)), 30)
         self.client.loop_start()
         self.thread = threading.Thread(target=self.run, daemon=True)
@@ -158,13 +163,38 @@ class SensorBridge:
 
 def start_sensors(modules=None, brightness_supported=False):
     path = CONFIG / "mqtt.json"
-    if not path.exists():
-        return None
-    cfg = json.loads(path.read_text())
-    if not cfg.get("enabled", False):
-        return None
     sensors_path = CONFIG / "sensors.json"
     sensors = json.loads(sensors_path.read_text())["sensors"] if sensors_path.exists() else []
+    sensor_diagnostics.configure(sensors)
+    cfg = json.loads(path.read_text()) if path.exists() else {}
+    if not cfg.get("enabled", False):
+        sensor_diagnostics.mqtt("disabled")
+        if not any(s.get("enabled") for s in sensors):
+            return None
+        return LocalSensors(sensors)
     bridge = SensorBridge(cfg, sensors, modules, brightness_supported)
     bridge.start()
     return bridge
+
+
+class LocalSensors:
+    """Sample configured sensors even with MQTT disabled."""
+    display = None
+
+    def __init__(self, sensors):
+        self.manager = SensorManager(sensors, lambda *_: None)
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def run(self):
+        try:
+            while not self.stop.is_set():
+                self.manager.poll()
+                self.stop.wait(0.1)
+        finally:
+            self.manager.close()
+
+    def close(self):
+        self.stop.set()
+        self.thread.join(timeout=3)
