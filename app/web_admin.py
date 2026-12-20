@@ -169,6 +169,8 @@ def start_admin(core=None):
             path = urlsplit(self.path).path
             if path in ("/", "/admin"):
                 return self.reply(200, PAGE.read_bytes(), True)
+            if path == "/api/session":
+                return self.reply(200, {"csrf": csrf})
             if path == "/api/dashboard":
                 try:
                     return self.reply(200, admin_dashboard.snapshot(core))
