@@ -4,6 +4,7 @@
 <title>OpenHomePanel</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101820;color:#fff;font:18px system-ui,sans-serif;touch-action:pan-y}main{max-width:740px;margin:auto;padding:16px;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:14px}header,nav{display:flex;justify-content:space-between;align-items:center;gap:10px}#clock{text-align:center;font-size:clamp(42px,12vw,86px);font-variant-numeric:tabular-nums}#date{text-align:center;color:#aabaca}article{background:#294252;border-radius:12px;padding:24px;text-align:center;min-height:180px;overflow-wrap:anywhere}h2{margin:0 0 16px}#value{font-size:clamp(24px,6vw,48px)}button{background:#405b6b;color:white;border:1px solid #6c8492;border-radius:8px;min-height:48px;padding:10px 18px;font:inherit;cursor:pointer}button:disabled{opacity:.5}#controls{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}#position,#feedback{text-align:center;color:#aabaca;min-height:24px}#status{font-size:14px}button:focus-visible{outline:3px solid white}#detail{width:100%;margin-top:12px}
+:root{--bg:#101820;--surface:#294252;--text:#fff;--muted:#aabaca;--accent:#7ce4a2;--warning:#ffb45c;--scale:1;--radius:8px}body{background:var(--bg);color:var(--text);font-size:calc(18px * var(--scale))}article,button{background:var(--surface);color:var(--text);border-radius:var(--radius)}button{border-color:var(--muted)}#date,#position,#feedback{color:var(--muted)}#clock{font-size:calc(clamp(42px,12vw,86px) * var(--scale))}#value{font-size:calc(clamp(24px,6vw,48px) * var(--scale))}body[data-layout="value_focus"] #value{font-size:calc(clamp(32px,8vw,60px) * var(--scale))}body[data-layout="value_focus"] h2{font-size:1em}button:focus-visible{outline-color:var(--accent)}
 </style></head>
 <body><main>
 <header><strong>OpenHomePanel</strong><span id="status">HA: offline</span></header>
@@ -17,10 +18,19 @@ let data=null,index=0,detail=false,paused=false,busy=false,deadline=0,startX=nul
 const clock=()=>{const now=new Date();el("clock").textContent=now.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});el("date").textContent=now.toLocaleDateString("de-DE")};
 function reset(){deadline=Date.now()+(detail?30:(data?.cards?.[index]?.duration||data?.rotate_seconds||10))*1000}
 function move(delta){if(!data?.cards.length)return;index=(index+delta+data.cards.length)%data.cards.length;detail=false;reset();render()}
+function applyDesign(t){
+ if(!t)return;
+ const root=document.documentElement;
+ const keys={background:"bg",surface:"surface",text:"text",muted:"muted",accent:"accent",warning:"warning"};
+ for(const [key,css] of Object.entries(keys))if(/^#[0-9a-f]{6}$/i.test(t[key]))root.style.setProperty("--"+css,t[key]);
+ if(Number.isInteger(t.font_scale)&&t.font_scale>=80&&t.font_scale<=120)root.style.setProperty("--scale",String(t.font_scale/100));
+ if(Number.isInteger(t.radius)&&t.radius>=0&&t.radius<=16)root.style.setProperty("--radius",t.radius+"px");
+ document.body.dataset.layout=t.layout==="value_focus"?"value_focus":"standard";
+}
 function render(){
   const cards=data?.cards||[];if(!cards.length)return;
   index%=cards.length;const c=cards[index];
-  el("status").textContent=data.online?"HA: online":"HA: offline";el("status").style.color=data.online?"#7ce4a2":"#ffb45c";
+  el("status").textContent=data.online?"HA: online":"HA: offline";applyDesign(data.design);el("status").style.color=data.online?"var(--accent)":"var(--warning)";
   el("title").textContent=c.title;el("value").textContent=c.value;
   el("target").textContent=detail&&c.target!=null?"Soll: "+c.target+"°":"";
   el("position").textContent=(index+1)+" / "+cards.length;
