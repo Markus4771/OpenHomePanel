@@ -17,7 +17,7 @@ from app.web_display import start_web, stop_web
 from app.web_admin import start_admin
 from app.watchdog import heartbeat
 from app.admin_maintenance import mark_ready
-from app import touch_calibration, sensor_diagnostics
+from app import touch_calibration, sensor_diagnostics, design
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 @lru_cache(maxsize=16)
@@ -86,9 +86,12 @@ def draw_screen(display, core, settings="home", timeout=60):
     global visible_controls, control_index
     online, cards = core.snapshot()
     visible_controls = []
-    image = Image.new("RGB", (320,240), "#101820")
+    theme=design.load()
+    image = Image.new("RGB", (320,240), theme["background"])
     d = ImageDraw.Draw(image)
-    def label(x,y,s,size=16,color="white"):
+    def label(x,y,s,size=16,color=None):
+        color=color or theme["text"]
+        size=max(10,round(size*theme["font_scale"]/100))
         s=str(s)
         width=min(304, 2*min(x,320-x)-8)
         while size>10 and d.textlength(s,font=font(size))>width:
@@ -100,24 +103,24 @@ def draw_screen(display, core, settings="home", timeout=60):
         d.text((x,y),s,font=font(size),fill=color,anchor="mm")
     quality, address, uptime = system_info()
     label(90,13,"OpenHomePanel",13)
-    label(235,13,"HA: online" if online else "HA: offline",12,"#7ce4a2" if online else "#ffb45c")
+    label(235,13,"HA: online" if online else "HA: offline",12,theme["accent"] if online else theme["warning"])
     bars = 0 if quality is None or address == "-" else max(1,min(4,int((quality+17.5)//17.5)))
     for i in range(4):
         h=4+i*4
-        d.rectangle((280+i*7,22-h,284+i*7,22),fill="#7ce4a2" if i<bars else "#405261")
-    d.line((12,28,308,28),fill="#405261")
+        d.rectangle((280+i*7,22-h,284+i*7,22),fill=theme["accent"] if i<bars else theme["muted"])
+    d.line((12,28,308,28),fill=theme["muted"])
     if settings == "home":
         label(160,55,datetime.now().strftime("%H:%M"),36)
-        label(160,85,datetime.now().strftime("%d.%m.%Y"),15,"#aabaca")
+        label(160,85,datetime.now().strftime("%d.%m.%Y"),15,theme["muted"])
         card=cards[module_index]
         title,value=card["title"],card["value"]
-        d.rounded_rectangle((8,101,312,190),radius=8,fill="#294252")
-        label(160,122,title,20)
-        label(160,154,value,21)
-        label(160,178,"Antippen für Details",12,"#aabaca")
-        label(160,199,f"{module_index+1} / {len(cards)}",10,"#aabaca")
+        d.rounded_rectangle((8,101,312,190),radius=theme["radius"],fill=theme["surface"])
+        label(160,122,title,15 if theme["layout"]=="value_focus" else 20)
+        label(160,154,value,29 if theme["layout"]=="value_focus" else 21)
+        label(160,178,"Antippen für Details",12,theme["muted"])
+        label(160,199,f"{module_index+1} / {len(cards)}",10,theme["muted"])
         for x,w,txt in [(8,66,"<"),(82,156,"System"),(246,66,">")]:
-            d.rounded_rectangle((x,208,x+w,236),radius=5,fill="#294252")
+            d.rounded_rectangle((x,208,x+w,236),radius=theme["radius"],fill=theme["surface"])
             label(x+w//2,222,txt,15)
         display.display(image)
         return
@@ -134,22 +137,22 @@ def draw_screen(display, core, settings="home", timeout=60):
             if card["entity"].startswith("climate."):
                 for i,control in enumerate(controls):
                     x=8+i*156
-                    d.rounded_rectangle((x,125,x+148,169),radius=6,fill="#294252")
+                    d.rounded_rectangle((x,125,x+148,169),radius=theme["radius"],fill=theme["surface"])
                     label(x+74,147,control["label"],23)
                     visible_controls.append((x,125,x+148,169,control["value"]))
             else:
-                d.rounded_rectangle((8,125,65,169),radius=6,fill="#294252")
+                d.rounded_rectangle((8,125,65,169),radius=theme["radius"],fill=theme["surface"])
                 label(36,147,"<",18)
-                d.rounded_rectangle((73,125,247,169),radius=6,fill="#294252")
+                d.rounded_rectangle((73,125,247,169),radius=theme["radius"],fill=theme["surface"])
                 label(160,140,controls[control_index]["label"],16)
                 label(160,157,"Übernehmen",11)
-                d.rounded_rectangle((255,125,312,169),radius=6,fill="#294252")
+                d.rounded_rectangle((255,125,312,169),radius=theme["radius"],fill=theme["surface"])
                 label(283,147,">",18)
                 visible_controls.append((73,125,247,169,controls[control_index]["value"]))
         else:
-            label(160,142,"Bedienung nicht verfügbar",13,"#aabaca")
-        label(160,182,card["feedback"] or card["entity"] or "Keine Entität zugewiesen",12,"#aabaca")
-        d.rounded_rectangle((8,195,312,236),radius=6,fill="#294252")
+            label(160,142,"Bedienung nicht verfügbar",13,theme["muted"])
+        label(160,182,card["feedback"] or card["entity"] or "Keine Entität zugewiesen",12,theme["muted"])
+        d.rounded_rectangle((8,195,312,236),radius=theme["radius"],fill=theme["surface"])
         label(160,215,"Zurück",18)
         display.display(image)
         return
@@ -158,10 +161,10 @@ def draw_screen(display, core, settings="home", timeout=60):
         label(160,69,datetime.now().strftime("%d.%m.%Y %H:%M"),14)
         label(160,88,f"WLAN IP: {address}",14)
         label(160,107,f"Laufzeit: {uptime}  |  Basis {__version__}",13)
-        d.rounded_rectangle((12,122,308,182),radius=8,fill="#294252")
+        d.rounded_rectangle((12,122,308,182),radius=theme["radius"],fill=theme["surface"])
         label(160,140,"Displayabschaltung",16)
         label(160,163,"Immer an" if timeout==0 else f"{timeout} Sek.",18)
-        d.rounded_rectangle((12,190,308,232),radius=8,fill="#294252")
+        d.rounded_rectangle((12,190,308,232),radius=theme["radius"],fill=theme["surface"])
         label(160,211,"Startseite",20)
         display.display(image)
         return
