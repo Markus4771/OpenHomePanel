@@ -44,6 +44,36 @@ class DesignTests(unittest.TestCase):
         self.assertFalse(design_effects.active(theme,datetime(2026,12,20,12,0,15)))
         self.assertTrue(design_effects.active(theme,datetime(2026,12,20,12,0,3)))
 
+class PlaylistTests(unittest.TestCase):
+    def test_sequence(self):
+        theme=design.validate({"effect":"sequence","effect_list":["snow","tree","fish"]})
+        now=datetime(2026,12,20,12,0,3)
+        seen=[design_effects.phase(theme,now.replace(minute=i))[0] for i in range(3)]
+        self.assertEqual(len(set(seen)),3)
+
+    def test_random_stable(self):
+        theme=design.validate({"effect":"random","effect_list":["snow","tree","fish"]})
+        a=design_effects.phase(theme,datetime(2026,12,20,12,0,1))[0]
+        b=design_effects.phase(theme,datetime(2026,12,20,12,0,5))[0]
+        self.assertEqual(a,b)
+        self.assertIn(a,theme["effect_list"])
+
+    def test_overnight_window(self):
+        theme=design.validate({"effect":"snow","effect_start":1320,"effect_end":360})
+        for hour in (23,2):
+            self.assertTrue(design_effects.active(theme,datetime(2026,12,20,hour,0,1)))
+        self.assertFalse(design_effects.active(theme,datetime(2026,12,20,12,0,1)))
+
+    def test_duration(self):
+        theme=design.validate({"effect":"snow","effect_duration":20,"effect_speed":200})
+        self.assertTrue(design_effects.active(theme,datetime(2026,12,20,12,0,19)))
+        self.assertFalse(design_effects.active(theme,datetime(2026,12,20,12,0,20)))
+
+    def test_invalid_playlist(self):
+        for bad in ({"effect":"sequence"},{"effect_list":["snow","snow"]},{"effect_list":["unknown"]},{"effect_duration":31},{"effect_speed":201},{"effect_start":1440}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                design.validate(bad)
+
 class ProfileTests(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
