@@ -62,6 +62,7 @@ el("detail").onclick=()=>{detail=!detail;reset();render()};
 el("card").addEventListener("pointerdown",e=>{startX=e.clientX});
 el("card").addEventListener("pointerup",e=>{if(startX!==null&&Math.abs(e.clientX-startX)>70)move(e.clientX<startX?1:-1);startX=null});
 document.addEventListener("keydown",e=>{if(e.key==="ArrowLeft")move(-1);if(e.key==="ArrowRight")move(1)});
+const effectBuffer=document.createElement("canvas");effectBuffer.width=320;effectBuffer.height=100;
 function effectsFrame(){
  const ctx=el("effectCanvas").getContext("2d");ctx.clearRect(0,0,320,100);
  const t=data?.design;
@@ -69,21 +70,29 @@ function effectsFrame(){
  const rawElapsed=data.effect_elapsed+(performance.now()-effectReceived)/1000;
  if(!Number.isFinite(rawElapsed)||rawElapsed>=t.effect_duration)return;
  const elapsed=rawElapsed*t.effect_speed/100;
+ drawEffect(ctx,t,data.effect,elapsed);
+}
+function drawEffect(ctx,t,effect,elapsed){
+ const scale=(t.effect_size??100)/100;
+ // Render once into a small transparent buffer and scale within the side areas.
+ const buffer=effectBuffer;
+ const target=ctx;
+ ctx=buffer.getContext("2d");ctx.clearRect(0,0,320,100);
  const n=2+Math.floor(t.effect_intensity/10);
  for(let i=0;i<n;i++){
   const x=10+((i*19+Math.floor(5*Math.sin(elapsed+i))+47)%47)+(i%2?258:0),y=8+(i*17+elapsed*(9+i%3*3))%80;
-  if(data.effect==="snow"){ctx.fillStyle=t.muted;ctx.beginPath();ctx.arc(x,y,1+i%3,0,Math.PI*2);ctx.fill()}
-  if(data.effect==="leaves"){ctx.fillStyle=["#b66c36","#e9ac52","#c47f43"][i%3];ctx.beginPath();ctx.ellipse(x,y,4,2,elapsed+i,0,Math.PI*2);ctx.fill()}
-  if(data.effect==="stars"){const r=1+(1+Math.sin(elapsed*3+i))*1.5;ctx.strokeStyle=t.accent;ctx.beginPath();ctx.moveTo(x-r,y);ctx.lineTo(x+r,y);ctx.moveTo(x,y-r);ctx.lineTo(x,y+r);ctx.stroke()}
+  if(effect==="snow"){ctx.fillStyle=t.muted;ctx.beginPath();ctx.arc(x,y,1+i%3,0,Math.PI*2);ctx.fill()}
+  if(effect==="leaves"){ctx.fillStyle=["#b66c36","#e9ac52","#c47f43"][i%3];ctx.beginPath();ctx.ellipse(x,y,4,2,elapsed+i,0,Math.PI*2);ctx.fill()}
+  if(effect==="stars"){const r=1+(1+Math.sin(elapsed*3+i))*1.5;ctx.strokeStyle=t.accent;ctx.beginPath();ctx.moveTo(x-r,y);ctx.lineTo(x+r,y);ctx.moveTo(x,y-r);ctx.lineTo(x,y+r);ctx.stroke()}
  }
- if(!["snow","leaves","stars","rabbit"].includes(data.effect)){
+ if(!["snow","leaves","stars","rabbit"].includes(effect)){
   for(const x of [32,288]){
    const y=52,a=elapsed*2;
    function oval(dx,dy,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x+dx,y+dy,rx,ry,0,0,Math.PI*2);ctx.fill()}
    function line(x1,y1,x2,y2,c,w=2){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x+x1,y+y1);ctx.lineTo(x+x2,y+y2);ctx.stroke()}
    function poly(points,c){ctx.fillStyle=c;ctx.beginPath();points.forEach(([dx,dy],i)=>i?ctx.lineTo(x+dx,y+dy):ctx.moveTo(x+dx,y+dy));ctx.closePath();ctx.fill()}
    function rect(dx,dy,w,h,c){ctx.fillStyle=c;ctx.fillRect(x+dx,y+dy,w,h)}
-   switch(data.effect){
+   switch(effect){
    case "tree":rect(-3,13,6,9,"#986b43");for(let j=0;j<3;j++)poly([[0,-23+j*12],[-9-j*5,-3+j*12],[9+j*5,-3+j*12]],"#328b54");for(let j=0;j<5;j++)oval((-1)**j*(3+j*2),-8+j*4,2,2,["#ffd36a","#f06a66","#a0dfff"][(j+Math.floor(elapsed*2))%3]);break;
    case "advent":oval(0,14,24,7,"#367b45");for(let j=0;j<4;j++){rect(-18+j*10,-7,6,19,"#bc4252");oval(-15+j*10,-11,2,5+Math.sin(a+j)*2,"#ffcc58")}break;
    case "santa":{const dx=Math.sin(a)*8;oval(dx,10,12,11,"#cf3e43");oval(dx,-5,9,9,"#f3c9a5");poly([[dx-11,-11],[dx+11,-11],[dx-4,-25]],"#cf3e43");rect(dx-11,-13,22,4,"#ffffff");oval(dx,2,8,7,"#ffffff");break}
@@ -103,11 +112,17 @@ function effectsFrame(){
    }
   }
  }
- if(data.effect==="rabbit"){
+ if(effect==="rabbit"){
   const x=(elapsed<5?0:258)+18+(elapsed%5)*6,y=75-Math.abs(Math.sin(elapsed*4))*12;
   function oval(dx,dy,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x+dx,y+dy,rx,ry,0,0,Math.PI*2);ctx.fill()}
   oval(0,0,10,7,"#bf9b7d");oval(9,-10,6,6,"#bf9b7d");oval(7,-20,2,7,"#bf9b7d");oval(12,-20,2,7,"#bf9b7d");oval(-11,-3,4,4,"#f3e8d6");oval(12,-11,1,1,"#29221e");
  }
+ for(const x of [0,256]){
+  target.save();target.beginPath();target.rect(x,0,64,100);target.clip();
+  target.drawImage(buffer,x,0,64,100,x+32-32*scale,50-50*scale,64*scale,100*scale);
+  target.restore();
+ }
+
 }
 setInterval(effectsFrame,100);
 clock();reset();refresh();setInterval(clock,1000);setInterval(refresh,2000);
