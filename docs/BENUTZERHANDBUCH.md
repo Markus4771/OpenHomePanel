@@ -8,7 +8,7 @@ OpenHomePanel zeigt Smart-Home-Informationen und ausdrücklich freigegebene Home
 
 Auf dem Startbildschirm bleiben Uhr und Datum sichtbar. Informationsmodule wechseln standardmäßig alle 10 Sekunden. Mit Pfeiltasten oder Wischbewegungen manuell wechseln. Antippen eines Moduls öffnet die Details. Nach 30 Sekunden kehrt das Panel zur Übersicht zurück. Im physischen Display führt System zu Geräteinformationen und zur Displayabschaltung. Das Webdisplay besitzt zusätzlich eine Pause-Taste.
 
-Bedienfunktionen sind nur für geeignete und ausdrücklich freigegebene HA-Entitäten verfügbar (select/input_select und climate-Solltemperatur). Bei fehlender Verbindung sind Befehle gesperrt. Das LAN-Webdisplay ist ausschließlich lesbar. Keine Sicherheits- oder Notfallfunktionen vom Panel abhängig machen.
+Bedienfunktionen sind nur für geeignete und ausdrücklich freigegebene HA-Entitäten verfügbar (select/input_select und climate-Solltemperatur). Bei fehlender Verbindung sind Befehle gesperrt. Die eigenen OpenHomePanel-Steuerbefehle sind im LAN-Webdisplay gesperrt. Originale HA-Ansichten sind optional und als Anzeige ausgelegt; ein separat geöffnetes HA-Dashboard unterliegt den HA-Benutzerrechten. Keine Sicherheits- oder Notfallfunktionen vom Panel abhängig machen.
 
 ## 2. Administration
 
@@ -18,14 +18,14 @@ Port 8766, Benutzer admin, Zugang über HTTPS im LAN oder localhost per SSH-Tunn
 |---|---|
 | Übersicht | Live-Status, HA, MQTT, Sensoren, CPU, RAM, Speicher, Laufzeit, Softwarestand |
 | Home Assistant | Serververbindung, Token, Entitäten laden |
-| Informationsmodule | Titel, Entität, Attribut, Einheit, Reihenfolge, Dauer und Bedienfreigabe |
+| Informationsmodule | Titel, Entität, Attribut, Einheit, Reihenfolge, Dauer, Bedienfreigabe und optionaler HA-Dashboardpfad |
 | Design | Farben, Schriftgröße, Layout, Animationen |
 | MQTT | Broker, TLS, Geräte-ID, Freigaben |
 | Multi-Panel | Geräteübersicht, Vorschläge für Konfiguration und Updates |
 | Sensoren | Sensortyp, ID, Messintervall, Anschlüsse |
 | Live-Sensordiagnose | Messwerte, Zeitstempel, Fehler, veraltete Messwerte |
 | Display und Hardware | Treiber, GPIO, Kalibrierung, Hardwareprofile, PWM |
-| Webdisplay | HTTP/HTTPS, Bind-Adresse, Port |
+| Webdisplay | HTTP/HTTPS, Bind-Adresse, Port, optionale HA-Einbettung |
 | Systemdiagnose | Systeminformationen, Schnittstellen |
 | Wartung und Updates | Version prüfen, Dienst neu starten, Logs |
 | Softwaretests | Lokale automatisierte Tests ausführen |
@@ -58,6 +58,18 @@ Beispiele (Entitätsnamen an die eigene HA-Installation anpassen):
 
 Kalender, Wetter, Heizungsprogramme, Hausmodi und Ereignislogik in Home Assistant pflegen. Bei climate und select/input_select kann die Bedienung explizit aktiviert werden. Nicht unterstützte Entitäten bleiben lesbar.
 
+### Originale Home-Assistant-Lovelace-Ansichten (experimentell)
+
+Für Wetter, Energie, Kalender und andere originale Karten kann eine eigene Dashboardansicht in Home Assistant verwendet werden. Es wird die gesamte Ansicht eingebettet, nicht ein einzelnes Lovelace-Element aus einer beliebigen Seite.
+
+1. In Home Assistant eine Dashboardansicht mit Panel-Layout und der gewünschten Karte erstellen.
+2. Den relativen Browserpfad übernehmen, z. B. /dashboard-panel/wetter. Keine vollständige URL, Abfrageparameter, Fragmente, Zugangsdaten oder Tokens eintragen.
+3. Im OpenHomePanel-Informationsmodul den Pfad unter Originale HA-Ansicht hinterlegen. Entität für die normale TFT- und Ersatzanzeige beibehalten; eine längere Anzeigedauer, z. B. 30 Sekunden, kann beim Laden helfen. Speichern.
+4. Unter Webdisplay Originale Home-Assistant-Ansichten einbetten aktivieren, speichern und Panel-Dienst neu starten.
+5. Webdisplay öffnen. HA muss online und vom Browser erreichbar sein. Bei HTTPS-Webdisplay muss HA ebenfalls HTTPS nutzen. Im Browser separat bei HA anmelden.
+
+Der Frame wird bei Modulwechsel oder Detailansicht entfernt; bei unverändertem Modul wird er nicht bei jeder Statusabfrage neu geladen. Die normale Entitätsanzeige und der Link In Home Assistant öffnen bleiben verfügbar. Der Link öffnet die Ansicht separat. OpenHomePanel beschränkt die Frame-Quelle auf den konfigurierten HA-Ursprung, übergibt keinen Zugriffstoken und sperrt direkte Eingaben in den eingebetteten Frame (Sandbox, inert, pointer-events). Das ist keine Garantie für ein vollständiges HA-Leserecht; HA-Benutzerrechte und Dashboardaktionen bleiben maßgeblich. Keine pauschale Abschaltung von HA-Sicherheitsheadern oder Authentifizierung. Browser- und HA-Frame-Richtlinien können die Einbettung verhindern. Die Funktion wurde noch nicht mit einer realen HA-Installation abgenommen. Das Pillow-TFT zeigt weiterhin die normale Entität.
+
 ## 4. MQTT und Sensoren
 
 MQTT ist zunächst deaktiviert. Host, Port (typisch 8883 bei TLS), Benutzername, Passwort und eindeutige Geräte-ID festlegen. TLS bevorzugen. Verbindung testen, speichern, neu starten. In Home Assistant muss MQTT Discovery aktiviert sein. Die Zugangsdaten sind pro Panel zu schützen; bei mehreren Geräten passende Broker-ACLs einrichten.
@@ -87,7 +99,7 @@ Touch-Kalibrierung starten, die fünf angezeigten Punkte antippen, Ergebnis prü
 
 ## 6. Design und Animationen
 
-Vier Vorlagen: Dunkel, Hell, Mitternacht und Kontrast. Farben für Hintergrund, Flächen, Text, Sekundärtext, Akzent und Warnung individuell einstellen. Schriftgröße 80–120 %, Eckenradius 0–16. Layout Standard oder Messwert im Fokus. Schematische Live-Vorschau prüfen, dann Design speichern. Das physische Display und Webdisplay verwenden dieselben Einstellungen; das Administrationsdesign bleibt separat.
+Vier Vorlagen: Dunkel, Hell, Mitternacht und Kontrast. Farben für Hintergrund, Flächen, Text, Sekundärtext, Akzent und Warnung individuell einstellen. Schriftgröße 80–120 %, Eckenradius 0–16. Layout Standard oder Messwert im Fokus. Designvorschau prüfen, dann Design speichern. Für die animierte Vorschau Animation abspielen bzw. Stoppen verwenden; dies ändert das aktive Design nicht. Das physische Display und Webdisplay verwenden dieselben Einstellungen; das Administrationsdesign bleibt separat.
 
 Unter Animationen und Effekte einen Effekt auswählen:
 
@@ -98,9 +110,9 @@ Unter Animationen und Effekte einen Effekt auswählen:
 
 Aus deaktiviert die Animationen. Automatisch wählt nach Datum/Jahreszeit, beispielsweise Advent im Dezember, Weihnachtsbaum 24.–26. Dezember, Feuerwerk an Silvester/Neujahr und Osterhase von 14 Tagen vor bis sieben Tage nach Ostern. Halloween am 31. Oktober, Herzen am 14. Februar. Übrige Zeiten nach Jahreszeit. Kein Abruf echter Wetterdaten für diese automatische Auswahl.
 
-Intensität 10–100 % (wirkt derzeit vor allem auf Partikelanzahl); Wiederholung 30, 60, 300 oder 600 Sekunden. Jeder Effekt läuft für zehn Sekunden je Intervall. Auf dem TFT bis ca. 4 Bilder/s, im Browser eigener Canvas-Timer. Effekte sind auf die Startseite begrenzt und pausieren bei ausgeschaltetem TFT bzw. in Detailansichten. Browser berücksichtigt reduzierte Bewegung. Die Motive sind kleine dekorative Szenen; kein Vollbild-Bildschirmschoner.
+Zusätzlich stehen Abwechselnde Auswahl und Zufällige Auswahl mit einer Mehrfachauswahl der 20 Motive zur Verfügung. Die Reihenfolge entspricht der Anzeige der Auswahlfelder; der Zufallsmodus wählt stabil pro Zeitintervall und kann Motive wiederholen. Dauer 3–30 Sekunden, Geschwindigkeit 50–200 %, Größe 50–150 %, Intensität 10–100 % (vor allem Partikelanzahl), Wiederholung 30, 60, 300 oder 600 Sekunden. Aktiv ab/bis bestimmt ein tägliches Zeitfenster nach Panelzeit, gleiche Zeiten bedeuten ganztägig, Zeitfenster über Mitternacht sind möglich. Die Vorschau spielt gewählte Motive nacheinander; Auto demonstriert vier saisonale Motive. Die echte Wiedergabe folgt der serverseitigen Auswahl. Auf dem TFT bis ca. 4 Bilder/s, im Browser eigener Canvas-Timer. Effekte sind auf die Startseite begrenzt und pausieren bei ausgeschaltetem TFT bzw. in Detailansichten. Browser berücksichtigt reduzierte Bewegung. Die Motive sind kleine dekorative Szenen; kein Vollbild-Bildschirmschoner.
 
-Unter Eigene Designprofile können bis zu 50 benannte Profile gespeichert, geladen, gelöscht und als JSON exportiert/importiert werden. Importdateien bis 32 KiB, keine ausführbaren Inhalte. Laden und Importieren aktivieren kein Design; danach ausdrücklich Design speichern. Überschreiben erfordert Bestätigung. Mehrfachauswahl, Animationsimport, freie Zeitplanung, HA-gesteuerte Effekte und animierte Vorschau sind noch nicht implementiert.
+Unter Eigene Designprofile können bis zu 50 benannte Profile gespeichert, geladen, gelöscht und als JSON exportiert/importiert werden. Importdateien bis 32 KiB, keine ausführbaren Inhalte. Laden und Importieren aktivieren kein Design; danach ausdrücklich Design speichern. Überschreiben erfordert Bestätigung. Mehrfachauswahl, Zufallsmodus, tägliche Zeitfenster, Dauer, Geschwindigkeit, Größe und animierte Vorschau sind implementiert, praktische Prüfung offen. Eigener GIF-Import, HA-/MQTT-gesteuerte Effekte, freie Kalenderplanung und Vollbild-Bildschirmschoner sind noch nicht implementiert.
 
 ## 7. Multi-Panel
 
@@ -112,7 +124,7 @@ Konfigurations- und Updatevorschläge erfordern zusätzlich aktivierte Sende-/Em
 
 Versionsprüfung durchführen, Codeupdate bestätigen, Wiederverbindungsstatus kontrollieren. Für Abhängigkeiten/Systemdateien die [Installationsanleitung](INSTALLATION.md) beachten. Bei Bedarf Dienst neu starten und Protokoll lesen.
 
-Softwaretests starten und Ergebnis abwarten. Tests dürfen gleichzeitig nicht erneut gestartet werden; administrative Updates/Neustarts sind während des Testlaufs gesperrt. 36 Tests sind jetzt vorgesehen; 26 Tests wurden vor den jüngsten Design-/Animationsänderungen auf dem Raspberry erfolgreich ausgeführt; aktuelle Version erneut prüfen. Kein Ersatz für Hardwaretests.
+Softwaretests starten und Ergebnis abwarten. Tests dürfen gleichzeitig nicht erneut gestartet werden; administrative Updates/Neustarts sind während des Testlaufs gesperrt. Zuletzt wurden 36/36 Tests auf dem Raspberry erfolgreich ausgeführt (6,06 s). Inzwischen sind 41 Tests vorgesehen; der Lauf nach den jüngsten Änderungen ist noch nicht bestätigt. Aktuelle Version erneut prüfen. Kein Ersatz für Hardwaretests.
 
 Sicherung erstellt lokale Konfigurationssnapshots. Vor Wiederherstellung wird ein Rücksicherungspunkt erstellt. Die Auswahl umfasst panel.json, mqtt.json, sensors.json, hardware.json, state.json und hardware-profiles.json. Neue Sicherungen (Format 2) enthalten zusätzlich web.json, design.json und design-profiles.json. Format 1 lässt diese Dateien unverändert. Zugangsdaten separat sichern. Sicherung auf demselben Gerät ist kein Ersatz für ein externes, verschlüsseltes Backup.
 
