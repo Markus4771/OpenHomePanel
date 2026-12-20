@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from app.panel_core import CONFIG, DEFAULTS, ENTITY, PanelCore, validate_dashboard_path
-from app import admin_sensors, admin_system, admin_maintenance, admin_update, admin_backup, touch_calibration, admin_profiles, sensor_diagnostics, panel_fleet, fleet_config, admin_dashboard, web_settings, admin_tests, design, design_profiles
+from app import admin_sensors, admin_system, admin_maintenance, admin_update, admin_backup, touch_calibration, admin_profiles, sensor_diagnostics, panel_fleet, fleet_config, admin_dashboard, web_settings, admin_tests, design, design_profiles, ha_dashboard
 
 LOG = logging.getLogger(__name__)
 PAGE = Path(__file__).with_name("web_admin.html")
@@ -56,7 +56,7 @@ def candidate(data):
     for m in modules:
         if not isinstance(m, dict) or not isinstance(m.get("title"), str) or not m["title"].strip():
             raise ValueError("Invalid title")
-        validate_dashboard_path(m.get("dashboard_path",""))
+        m["dashboard_path"]=ha_dashboard.normalize_path(m.get("dashboard_path",""),cfg.get("ha_url",""))
         entity = m.get("entity", "")
         if not isinstance(entity, str) or (entity and not ENTITY.fullmatch(entity)):
             raise ValueError("Invalid entity")
@@ -179,6 +179,15 @@ def start_admin(core=None):
                 return self.reply(200, admin_tests.status())
             if path == "/api/session":
                 return self.reply(200, {"csrf": csrf})
+            if path == "/api/ha-dashboard":
+                try:
+                    with lock:
+                        cfg=read_config()
+                        info=ha_dashboard.status(cfg.get("ha_url",""),web_settings.load())
+                        modules=[ha_dashboard.card_view(m,info) for m in cfg.get("modules",[]) if m.get("enabled",True) and m.get("dashboard_path")]
+                    return self.reply(200,{"status":info,"modules":[{"title":m["title"],"path":m["dashboard_path"],"url":m["dashboard_url"]} for m in modules]})
+                except (ValueError,OSError,TypeError):
+                    return self.reply(400,{"error":"Dashboard-Konfiguration ungültig"})
             if path == "/api/webdisplay":
                 try:
                     return self.reply(200, web_settings.public())
