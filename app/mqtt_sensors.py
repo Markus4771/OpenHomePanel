@@ -6,7 +6,7 @@ import threading
 import time
 from pathlib import Path
 from app.sensors import SensorManager
-from app import sensor_diagnostics, panel_fleet
+from app import sensor_diagnostics, panel_fleet, fleet_config
 from app.mqtt_display import DisplayMQTT, clear_discovery
 
 LOG = logging.getLogger(__name__)
@@ -112,12 +112,15 @@ class SensorBridge:
         if self.fleet:
             client.subscribe([("openhomepanel/+/fleet",1),("openhomepanel/+/status",1)])
             self.fleet_due = 0.0
+        if self.cfg.get("fleet_receive"):
+            client.subscribe(self.base+"/config/proposal",qos=1)
         panel_fleet.connection(self.fleet, self.fleet)
         client.publish(self.base + "/status", "online", qos=1, retain=True)
         self.connected.set()
         sensor_diagnostics.mqtt("connected")
 
     def on_message(self, client, userdata, message):
+        fleet_config.receive(self,message)
         if self.fleet:
             panel_fleet.receive(message)
         if self.display is not None:
@@ -190,6 +193,7 @@ def start_sensors(modules=None, brightness_supported=False):
         return LocalSensors(sensors)
     bridge = SensorBridge(cfg, sensors, modules, brightness_supported)
     bridge.start()
+    fleet_config.attach(bridge)
     return bridge
 
 
