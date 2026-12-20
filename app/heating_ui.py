@@ -187,7 +187,7 @@ def main():
         except Exception as exc:
             print(f'Web display unavailable: {type(exc).__name__}',flush=True)
         try:
-            admin=start_admin()
+            admin=start_admin(core)
         except Exception as exc:
             print(f'Web admin unavailable: {type(exc).__name__}',flush=True)
         hardware_path=STATE.parent / "hardware.json"
