@@ -3,7 +3,7 @@ import math
 from datetime import datetime, date, timedelta
 from PIL import ImageDraw
 
-EFFECTS=("off","auto","snow","rabbit","leaves","stars")
+EFFECTS=("off","auto","snow","rabbit","leaves","stars","tree","santa","advent","fireworks","butterflies","rain","fish","fire","matrix","planets","hearts","balloons","sun","clouds","pumpkin","train")
 
 def easter(year):
     # Gregorian computus.
@@ -26,6 +26,20 @@ def resolve(effect,day=None):
     spring=easter(day.year)
     if spring-timedelta(days=14)<=day<=spring+timedelta(days=7):
         return "rabbit"
+    if (day.month,day.day) in ((12,31),(1,1)):
+        return "fireworks"
+    if day.month==12 and 24<=day.day<=26:
+        return "tree"
+    if day.month==12 and day.day<24:
+        return "advent"
+    if (day.month,day.day)==(10,31):
+        return "pumpkin"
+    if (day.month,day.day)==(2,14):
+        return "hearts"
+    if day.month in (3,4,5):
+        return "butterflies"
+    if day.month in (6,7,8):
+        return "sun"
     if day.month in (12,1,2):
         return "snow"
     if day.month in (9,10,11):
@@ -73,3 +87,109 @@ def draw(image,theme,now=None):
         d.ellipse((x+11,y-25,x+14,y-12),fill="#bf9b7d")
         d.ellipse((x-15,y-6,x-7,y+1),fill="#f3e8d6")
         d.point((x+12,y-11),fill="#29221e")
+
+    # A pair of small decorative scenes in the clock margins.
+    for cx in (32,288):
+        cy=66
+        a=t*2
+        if effect=="tree":
+            d.rectangle((cx-3,cy+13,cx+3,cy+22),fill="#986b43")
+            for j in range(3):
+                y=cy-23+j*12
+                d.polygon([(cx,y),(cx-9-j*5,y+20),(cx+9+j*5,y+20)],fill="#328b54")
+            for j in range(5):
+                x=cx+(-1)**j*(3+j*2)
+                y=cy-8+j*4
+                d.ellipse((x-2,y-2,x+2,y+2),fill=("#ffd36a","#f06a66","#a0dfff")[(j+int(t*2))%3])
+        elif effect=="advent":
+            d.ellipse((cx-24,cy+7,cx+24,cy+20),fill="#367b45")
+            for j in range(4):
+                x=cx-15+j*10
+                d.rectangle((x-3,cy-7,x+3,cy+12),fill="#bc4252")
+                d.ellipse((x-2,cy-16-int(math.sin(a+j)*2),x+2,cy-7),fill="#ffcc58")
+        elif effect=="santa":
+            x=cx+int(math.sin(a)*8)
+            d.ellipse((x-12,cy-1,x+12,cy+20),fill="#cf3e43")
+            d.ellipse((x-9,cy-14,x+9,cy+4),fill="#f3c9a5")
+            d.polygon([(x-11,cy-11),(x+11,cy-11),(x-4,cy-25)],fill="#cf3e43")
+            d.rectangle((x-11,cy-13,x+11,cy-9),fill="#ffffff")
+            d.ellipse((x-8,cy-5,x+8,cy+9),fill="#ffffff")
+        elif effect=="fireworks":
+            r=5+int((t%2)*10)
+            for j in range(10):
+                q=j*math.tau/10
+                d.line((cx+math.cos(q)*r*.4,cy+math.sin(q)*r*.4,cx+math.cos(q)*r,cy+math.sin(q)*r),fill=("#ffc95c","#91d5ff","#ef8cb7")[j%3],width=2)
+        elif effect=="butterflies":
+            x=cx+int(math.sin(a)*12)
+            y=cy+int(math.cos(a)*12)
+            w=3+int(abs(math.sin(t*7))*7)
+            d.ellipse((x-w-2,y-8,x-1,y+5),fill="#d98bbf")
+            d.ellipse((x+1,y-8,x+w+2,y+5),fill="#f2bc62")
+            d.line((x,y-6,x,y+7),fill=theme["text"],width=2)
+        elif effect=="rain":
+            for j in range(n):
+                x=cx-19+(j*13)%38
+                y=cy-24+(j*11+t*30)%48
+                d.line((x,y,x-3,y+6),fill="#73b9ed",width=2)
+        elif effect=="fish":
+            x=cx+int(math.sin(a)*11)
+            y=cy+int(math.cos(a)*8)
+            d.ellipse((x-10,y-6,x+10,y+6),fill="#eab45c")
+            d.polygon([(x-8,y),(x-18,y-7),(x-18,y+7)],fill="#eab45c")
+            d.point((x+5,y-2),fill="#19232c")
+            for j in range(3):
+                yy=cy+20-(t*12+j*17)%47
+                d.ellipse((cx+15,yy,cx+19,yy+4),outline="#99d5e5")
+        elif effect=="fire":
+            for j in range(3):
+                x=cx-11+j*11
+                h=15+int((1+math.sin(a*3+j))*9)
+                d.polygon([(x-7,cy+19),(x-5,cy+3),(x,cy+19-h),(x+6,cy+5),(x+7,cy+19)],fill=("#e76a32","#ffb44d","#ffd968")[j])
+            d.line((cx-18,cy+22,cx+18,cy+22),fill="#926145",width=4)
+        elif effect=="matrix":
+            for j in range(5):
+                for k in range(3):
+                    y=cy-24+(j*7+k*13+t*15)%48
+                    d.text((cx-22+j*9,y),str((j+k+int(t*3))%2),fill="#4bc783")
+        elif effect=="planets":
+            d.ellipse((cx-19,cy-14,cx+19,cy+14),outline=theme["muted"])
+            d.ellipse((cx-7,cy-7,cx+7,cy+7),fill="#f4bf66")
+            x=cx+math.cos(a)*19
+            y=cy+math.sin(a)*14
+            d.ellipse((x-4,y-4,x+4,y+4),fill="#82b8e3")
+        elif effect=="hearts":
+            for j in range(3):
+                x=cx-13+j*13
+                y=cy+18-(t*9+j*17)%42
+                d.ellipse((x-6,y-5,x,y+2),fill="#e87798")
+                d.ellipse((x,y-5,x+6,y+2),fill="#e87798")
+                d.polygon([(x-6,y),(x+6,y),(x,y+8)],fill="#e87798")
+        elif effect=="balloons":
+            for j in range(3):
+                x=cx-13+j*13
+                y=cy+12-(t*7+j*14)%36
+                d.ellipse((x-5,y-8,x+5,y+5),fill=("#e4779d","#83c6ed","#e9c66c")[j])
+                d.line((x,y+5,x-2,y+13),fill=theme["muted"])
+        elif effect=="sun":
+            d.ellipse((cx-10,cy-10,cx+10,cy+10),fill="#f4c759")
+            for j in range(8):
+                q=j*math.tau/8+t*.3
+                d.line((cx+math.cos(q)*13,cy+math.sin(q)*13,cx+math.cos(q)*19,cy+math.sin(q)*19),fill="#f4c759",width=2)
+        elif effect=="clouds":
+            x=cx+int(math.sin(a*.5)*8)
+            for dx,dy,r in ((-10,0,9),(0,-5,13),(10,1,8)):
+                d.ellipse((x+dx-r,cy+dy-r,x+dx+r,cy+dy+r),fill=theme["muted"])
+        elif effect=="pumpkin":
+            d.ellipse((cx-19,cy-14,cx+19,cy+15),fill="#e58a32")
+            d.rectangle((cx-3,cy-20,cx+3,cy-12),fill="#628c47")
+            for dx in (-8,8):
+                d.polygon([(cx+dx-4,cy-5),(cx+dx+4,cy-5),(cx+dx,cy-11)],fill="#553624")
+            d.arc((cx-11,cy-1,cx+11,cy+9),0,180,fill="#553624",width=3)
+        elif effect=="train":
+            x=cx-12+int(t*8)%24
+            d.line((cx-25,cy+17,cx+25,cy+17),fill=theme["muted"])
+            d.rectangle((x-11,cy-3,x+11,cy+10),fill="#418ca6")
+            d.rectangle((x-9,cy-12,x+1,cy+1),fill="#418ca6")
+            d.rectangle((x+5,cy-8,x+9,cy-2),fill="#b66c36")
+            for dx in (-7,7):
+                d.ellipse((x+dx-4,cy+7,x+dx+4,cy+15),fill="#bd8c57")
