@@ -42,7 +42,7 @@ def worker(expected):
             return
         run("git", "merge-base", "--is-ancestor", old, target)
         changes = run("git", "diff", "--name-only", old, target).splitlines()
-        if any(not p.startswith(("app/", "config/", "tests/", "docs/")) and p != "README.md" for p in changes):
+        if any(not p.startswith(("app/", "config/", "tests/", "docs/")) and p not in ("README.md", "NEUER_CHAT.md") for p in changes):
             raise ValueError("Update benötigt CLI (Abhängigkeiten oder Systemdateien)")
         # Compile candidate Python files without executing downloaded code.
         for path in run("git", "ls-tree", "-r", "--name-only", target, "app", "tests").splitlines():
