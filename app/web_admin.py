@@ -212,15 +212,15 @@ def start_admin():
                     elif self.path == "/api/backups/create":
                         result = admin_backup.create(atomic_write)
                     elif self.path == "/api/backups/restore":
-                        if data.get("confirm") is not True or admin_update.status()["state"] == "running":
+                        if data.get("confirm") is not True or admin_update.status()["state"] in ("running", "restarting"):
                             raise ValueError("Restore not permitted")
                         result = admin_backup.restore(data["id"], atomic_write)
                     elif self.path == "/api/maintenance/update":
                         if data.get("confirm") is not True:
                             raise ValueError("Confirmation required")
-                        result = admin_update.start()
+                        result = admin_update.start(data.get("target"))
                     elif self.path == "/api/maintenance/restart":
-                        if admin_update.status()["state"] == "running":
+                        if admin_update.status()["state"] in ("running", "restarting"):
                             raise ValueError("Update running")
                         if data.get("confirm") is not True:
                             raise ValueError("Confirmation required")
