@@ -26,7 +26,7 @@ def settings():
             "display_timeout": state.get("display_timeout", 60),
             "displays": list(DISPLAY_DRIVERS) + ["none"],
             "touchscreens": list(TOUCH_DRIVERS),
-            "brightness_supported": False}
+            "brightness_supported": validate(hardware)["pwm_enabled"]}
 
 
 def save(data, atomic_write):
