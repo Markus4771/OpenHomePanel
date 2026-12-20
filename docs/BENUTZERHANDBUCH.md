@@ -1,0 +1,121 @@
+# OpenHomePanel – Benutzerhandbuch
+
+Stand: 20. Dezember 2026
+
+OpenHomePanel zeigt Smart-Home-Informationen und ausdrücklich freigegebene Home-Assistant-Bedienelemente. Home Assistant bleibt die zentrale Automatisierungsinstanz. Das Panel besitzt keine eigene Heizungsregelung, Zeitprogramme oder direkte Relaissteuerung.
+
+## 1. Panel bedienen
+
+Auf dem Startbildschirm bleiben Uhr und Datum sichtbar. Informationsmodule wechseln standardmäßig alle 10 Sekunden. Mit Pfeiltasten oder Wischbewegungen manuell wechseln. Antippen eines Moduls öffnet die Details. Nach 30 Sekunden kehrt das Panel zur Übersicht zurück. Im physischen Display führt System zu Geräteinformationen und zur Displayabschaltung. Das Webdisplay besitzt zusätzlich eine Pause-Taste.
+
+Bedienfunktionen sind nur für geeignete und ausdrücklich freigegebene HA-Entitäten verfügbar (select/input_select und climate-Solltemperatur). Bei fehlender Verbindung sind Befehle gesperrt. Das LAN-Webdisplay ist ausschließlich lesbar. Keine Sicherheits- oder Notfallfunktionen vom Panel abhängig machen.
+
+## 2. Administration
+
+Port 8766, Benutzer admin, Zugang über HTTPS im LAN oder localhost per SSH-Tunnel. Die linke Navigation enthält alle Menüpunkte; rechts wird die ausgewählte Seite angezeigt. Änderungen an HA, MQTT, Sensoren, Hardware und Webdisplay erfordern in der Regel einen Dienstneustart. Designänderungen werden beim regulären Zeichnen übernommen.
+
+| Menüpunkt | Funktion |
+|---|---|
+| Übersicht | Live-Status, HA, MQTT, Sensoren, CPU, RAM, Speicher, Laufzeit, Softwarestand |
+| Home Assistant | Serververbindung, Token, Entitäten laden |
+| Informationsmodule | Titel, Entität, Attribut, Einheit, Reihenfolge, Dauer und Bedienfreigabe |
+| Design | Farben, Schriftgröße, Layout, Animationen |
+| MQTT | Broker, TLS, Geräte-ID, Freigaben |
+| Multi-Panel | Geräteübersicht, Vorschläge für Konfiguration und Updates |
+| Sensoren | Sensortyp, ID, Messintervall, Anschlüsse |
+| Live-Sensordiagnose | Messwerte, Zeitstempel, Fehler, veraltete Messwerte |
+| Display und Hardware | Treiber, GPIO, Kalibrierung, Hardwareprofile, PWM |
+| Webdisplay | HTTP/HTTPS, Bind-Adresse, Port |
+| Systemdiagnose | Systeminformationen, Schnittstellen |
+| Wartung und Updates | Version prüfen, Dienst neu starten, Logs |
+| Softwaretests | Lokale automatisierte Tests ausführen |
+| Sicherung | Ausgewählte JSON-Konfigurationen sichern und wiederherstellen |
+
+## 3. Home Assistant einrichten
+
+1. Im HA-Benutzerprofil einen langlebigen Zugriffstoken erzeugen. Einen dafür geeigneten Benutzer mit möglichst geringen erforderlichen Berechtigungen nutzen.
+2. Unter Home Assistant die Server-URL eingeben (Beispiel https://ha.example.org).
+3. Token eintragen. HTTP nur in vertrauenswürdigen Netzen ausdrücklich freigeben.
+4. Verbindung testen und Entitäten laden.
+5. Speichern und Panel-Dienst neu starten.
+
+Der Token wird in einer geschützten lokalen Datei abgelegt und nicht im Adminformular erneut angezeigt. Leeres Tokenfeld behält den vorhandenen Token für dieselbe Server-URL. Token bei Verdacht auf Missbrauch in HA widerrufen und ersetzen.
+
+### Informationsmodule
+
+Module hinzufügen oder entfernen, aktivieren, mit Pfeilen sortieren und individuell einstellen. Anzeigedauer 0 verwendet den globalen Wert; sonst 3–300 Sekunden. Die HA-Abfragezeit liegt zwischen 5 und 300 Sekunden.
+
+Beispiele (Entitätsnamen an die eigene HA-Installation anpassen):
+
+| Titel | Entität | Attribut |
+|---|---|---|
+| Wetter | weather.home | temperature |
+| Müllabfuhr | sensor.naechste_muellabfuhr | leer |
+| Hausmodus | input_select.hausmodus | leer |
+| Fußbodenheizung | climate.fussbodenheizung | current_temperature |
+| Energie | sensor.stromverbrauch | leer |
+| Fenster | binary_sensor.fenster | leer |
+
+Kalender, Wetter, Heizungsprogramme, Hausmodi und Ereignislogik in Home Assistant pflegen. Bei climate und select/input_select kann die Bedienung explizit aktiviert werden. Nicht unterstützte Entitäten bleiben lesbar.
+
+## 4. MQTT und Sensoren
+
+MQTT ist zunächst deaktiviert. Host, Port (typisch 8883 bei TLS), Benutzername, Passwort und eindeutige Geräte-ID festlegen. TLS bevorzugen. Verbindung testen, speichern, neu starten. In Home Assistant muss MQTT Discovery aktiviert sein. Die Zugangsdaten sind pro Panel zu schützen; bei mehreren Geräten passende Broker-ACLs einrichten.
+
+| Sensor | Schnittstelle / Besonderheit |
+|---|---|
+| MLX90614 | I²C, IR-Temperatur, typ. 0x5a |
+| PIR | GPIO, Bewegung |
+| SHT31 | I²C, Temperatur und Luftfeuchte, typ. 0x44 |
+| BH1750 | I²C, Beleuchtungsstärke, typ. 0x23 |
+| Reedkontakt | GPIO, Fenster/Tür, invertierbar |
+| BME280 | Linux-IIO-Treiber, I²C, typ. 0x76 |
+| DS18B20 | Linux-1-Wire, Serien-ID 28-… |
+| LD2410 | Digitaler OUT-Pin, keine UART-Konfiguration |
+
+Nur tatsächlich angeschlossene Sensoren aktivieren. GPIO-Nummern sind BCM-Nummern. Messintervall passend wählen, Kollisionen vermeiden. Geräte-ID und Sensor-ID dauerhaft eindeutig halten. Sensoren erscheinen über MQTT Auto-Discovery in HA; Verfügbarkeit und Messwerte werden gemeldet. Die meisten neuen Sensorvarianten sind implementiert, aber noch nicht praktisch auf allen Geräten erprobt.
+
+Live-Sensordiagnose zeigt letzte Messung, Fehler und veraltete Werte. Bei deaktiviertem MQTT können lokale Sensoren weiterhin diagnostiziert werden.
+
+Optional: Physische Displaysteuerung über MQTT aktivieren. Unterstützt Ein/Aus, Modulwahl, Rotation, Abschaltzeit und bei aktiviertem PWM die Helligkeit. Keine direkte Steuerung des Browserdisplays über diese MQTT-Entitäten.
+
+## 5. Display und Hardware
+
+AZ-Touch-Standardprofil für die bekannte Kombination ILI9341 und XPT2046. Weitere SPI-Treiber ST7789/ILI9488 und Linux-Framebuffer sowie Headless-Betrieb sind vorgesehen/implementiert; Hardwarekompatibilität jeweils prüfen. GPIO, SPI-CS, SPI-Geschwindigkeit, Drehung und Touch-Affinkoeffizienten lassen sich konfigurieren.
+
+Touch-Kalibrierung starten, die fünf angezeigten Punkte antippen, Ergebnis prüfen und speichern. Vorherige Einstellungen werden gesichert. Nach dem Speichern neu starten. Hardwareprofile können benannt und geladen werden; Laden allein aktiviert ein Profil nicht. PWM-Helligkeit nur bei kompatibler Hardware einschalten.
+
+## 6. Design und Animationen
+
+Vier Vorlagen: Dunkel, Hell, Mitternacht und Kontrast. Farben für Hintergrund, Flächen, Text, Sekundärtext, Akzent und Warnung individuell einstellen. Schriftgröße 80–120 %, Eckenradius 0–16. Layout Standard oder Messwert im Fokus. Schematische Live-Vorschau prüfen, dann Design speichern. Das physische Display und Webdisplay verwenden dieselben Einstellungen; das Administrationsdesign bleibt separat.
+
+Unter Animationen und Effekte einen Effekt auswählen:
+
+- Schneefall, Osterhase, Herbstblätter, Sternenhimmel
+- Weihnachtsbaum, Weihnachtsmann, Adventskranz
+- Feuerwerk, Schmetterlinge, Regen, Aquarium, Kaminfeuer
+- Matrix, Sonnensystem, Herzen, Luftballons, Sonnenschein, Wolken, Halloween, Eisenbahn
+
+Aus deaktiviert die Animationen. Automatisch wählt nach Datum/Jahreszeit, beispielsweise Advent im Dezember, Weihnachtsbaum 24.–26. Dezember, Feuerwerk an Silvester/Neujahr und Osterhase von 14 Tagen vor bis sieben Tage nach Ostern. Halloween am 31. Oktober, Herzen am 14. Februar. Übrige Zeiten nach Jahreszeit. Kein Abruf echter Wetterdaten für diese automatische Auswahl.
+
+Intensität 10–100 % (wirkt derzeit vor allem auf Partikelanzahl); Wiederholung 30, 60, 300 oder 600 Sekunden. Jeder Effekt läuft für zehn Sekunden je Intervall. Auf dem TFT bis ca. 4 Bilder/s, im Browser eigener Canvas-Timer. Effekte sind auf die Startseite begrenzt und pausieren bei ausgeschaltetem TFT bzw. in Detailansichten. Browser berücksichtigt reduzierte Bewegung. Die Motive sind kleine dekorative Szenen; kein Vollbild-Bildschirmschoner.
+
+Mehrfachauswahl, eigene Designprofile, Animationsimport, freie Zeitplanung, HA-gesteuerte Effekte und animierte Vorschau sind noch nicht implementiert.
+
+## 7. Multi-Panel
+
+Für jedes Panel eindeutige Geräte-ID verwenden und denselben vertrauenswürdigen MQTT-Broker konfigurieren. Multi-Panel-Übersicht optional aktivieren. Telemetrie enthält Geräte- und Systemstatus, keine Zugangsdaten oder einzelnen Sensormesswerte. Erreichbarkeit ergibt sich aus Heartbeat und Brokerstatus.
+
+Konfigurations- und Updatevorschläge erfordern zusätzlich aktivierte Sende-/Empfangsfreigaben, MQTT mit TLS und Benutzername sowie passende Broker-ACLs. Zielgerät muss Vorschläge lokal bestätigen. Konfigurationsvorschläge enthalten nur Informationsmodule/Anzeigezeiten und keine Zugangsdaten; Bedienfreigaben werden nicht übertragen. Updatevorschläge beziehen sich auf einen geprüften GitHub-Commit, keine beliebigen URLs. Keine automatische Masseninstallation. Multi-Panel-Funktionen sind noch nicht vollständig praktisch abgenommen.
+
+## 8. Wartung und Sicherung
+
+Versionsprüfung durchführen, Codeupdate bestätigen, Wiederverbindungsstatus kontrollieren. Für Abhängigkeiten/Systemdateien die [Installationsanleitung](INSTALLATION.md) beachten. Bei Bedarf Dienst neu starten und Protokoll lesen.
+
+Softwaretests starten und Ergebnis abwarten. Tests dürfen gleichzeitig nicht erneut gestartet werden; administrative Updates/Neustarts sind während des Testlaufs gesperrt. 26 Tests wurden vor den jüngsten Design-/Animationsänderungen auf dem Raspberry erfolgreich ausgeführt; aktuelle Version erneut prüfen. Kein Ersatz für Hardwaretests.
+
+Sicherung erstellt lokale Konfigurationssnapshots. Vor Wiederherstellung wird ein Rücksicherungspunkt erstellt. Die Auswahl umfasst panel.json, mqtt.json, sensors.json, hardware.json, state.json und hardware-profiles.json. Web-/Designkonfiguration und Zugangsdaten separat sichern. Sicherung auf demselben Gerät ist kein Ersatz für ein externes, verschlüsseltes Backup.
+
+## 9. Sicherheit
+
+Home Assistant bleibt für Automatisierungen, Sollwerte und Zeitprogramme zuständig. Keine lokale Notregelung. Bei realer Heizungsanlage unabhängige Temperaturbegrenzung und geprüfte Abschaltung am Aktor sicherstellen. LAN-Webdisplay ist auch bei HTTPS ohne Anmeldung lesbar. Adminzugang nie ungeschützt ins Internet freigeben. Passwörter und private Schlüssel nicht in GitHub, Screenshots oder Chats veröffentlichen.
