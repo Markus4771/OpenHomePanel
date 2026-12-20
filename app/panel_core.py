@@ -38,6 +38,10 @@ class PanelCore:
                 raise ValueError("Invalid entity ID")
         self.interval = max(5, min(300, int(cfg.get("poll_seconds", 10))))
         self.rotate_seconds = max(3, min(300, int(cfg.get("rotate_seconds", 10))))
+        for m in self.modules:
+            seconds = m.get("duration", 0)
+            if type(seconds) is not int or (seconds != 0 and not 3 <= seconds <= 300):
+                raise ValueError("Invalid module duration")
         self.url = cfg.get("ha_url", "").rstrip("/")
         self.token = ""
         if self.url:
@@ -62,6 +66,9 @@ class PanelCore:
         self._commands = queue.Queue(maxsize=1)
         self._pending = False
         self._feedback = {}
+
+    def duration(self, index):
+        return self.modules[index].get("duration", 0) or self.rotate_seconds
 
     def start(self):
         if self.url and self._thread is None:
@@ -201,7 +208,7 @@ class PanelCore:
                 else:
                     unit = m.get("unit", attr.get("unit_of_measurement", ""))
                     value = str(value) + (" " + str(unit) if unit else "")
-            cards.append({"title": m["title"], "value": str(value),
+            cards.append({"duration": self.duration(index), "title": m["title"], "value": str(value),
                           "entity": entity or "",
                           "controls": self._controls(m, state) if online and not pending else [],
                           "target": attr.get("temperature") if state else None,
