@@ -155,7 +155,7 @@ def validate_sensors(data):
     for sensor in result:
         for channel, _, _, _ in SensorBridge.channels(sensor):
             obj = sensor["id"] + ("_" + channel if channel else "")
-            if obj in objects or obj in ("display_power", "display_rotation", "display_timeout", "display_module"):
+            if obj in objects or obj in ("display_power", "display_rotation", "display_timeout", "display_module", "display_brightness"):
                 raise ValueError("MQTT entity ID conflict")
             objects.add(obj)
         if sensor["enabled"] and "serial" in sensor:
