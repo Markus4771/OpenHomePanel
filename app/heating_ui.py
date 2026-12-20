@@ -1,4 +1,4 @@
-"""Touchscreen prototype. No relay, network or heating outputs."""
+"""Home Assistant display panel. No local heating logic or relay outputs."""
 import time
 import json
 import os
@@ -6,7 +6,7 @@ import socket
 import fcntl
 import struct
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import lru_cache
 from statistics import median
 import RPi.GPIO as GPIO
@@ -15,7 +15,6 @@ from PIL import Image, ImageDraw, ImageFont
 from luma.core.interface.serial import spi
 from luma.lcd.device import ili9341
 from app import __version__
-from app.weekly import Weekly, DAYS
 from app.display_test import GPIOAdapter
 from app.touch_test import read_adc
 from app.touch_verify import map_touch
@@ -32,7 +31,7 @@ MODULES = (
     ("Wetter", "Keine Wetterdaten"),
     ("Müllabfuhr", "Keine Termine"),
     ("Hausmodus", "Nicht verbunden"),
-    ("Fußbodenheizung", "Simulation"),
+    ("Fußbodenheizung", "Nicht verbunden"),
     ("Energie", "Keine Daten"),
     ("Fenster / Alarm", "Keine Daten"),
 )
@@ -41,15 +40,6 @@ DETAIL_SECONDS = 30
 module_index = 0
 
 STATE = Path.home() / ".config" / "openheatingcontrol" / "state.json"
-
-def load_target():
-    try:
-        value = float(json.loads(STATE.read_text())["target"])
-        if 10 <= value <= 30:
-            return round(value * 2) / 2
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return 23.0
 
 TIMEOUTS = (15, 30, 60, 120, 300, 0)
 
@@ -85,11 +75,11 @@ def system_info():
         uptime = "-"
     return quality, address, uptime
 
-def save_target(target, timeout):
+def save_timeout(timeout):
     STATE.parent.mkdir(parents=True, exist_ok=True)
     tmp = STATE.with_suffix(".tmp")
     with tmp.open("w") as stream:
-        json.dump({"target": target, "display_timeout": timeout}, stream)
+        json.dump({"display_timeout": timeout}, stream)
         stream.flush()
         os.fsync(stream.fileno())
     os.replace(tmp, STATE)
@@ -99,7 +89,7 @@ def save_target(target, timeout):
     finally:
         os.close(fd)
 
-def draw_screen(display, target, settings=False, timeout=60, weekly=None, day=0, slot=0):
+def draw_screen(display, settings="home", timeout=60):
     image = Image.new("RGB", (320,240), "#101820")
     d = ImageDraw.Draw(image)
     def label(x,y,s,size=16,color="white"):
@@ -116,8 +106,6 @@ def draw_screen(display, target, settings=False, timeout=60, weekly=None, day=0,
         label(160,55,datetime.now().strftime("%H:%M"),36)
         label(160,85,datetime.now().strftime("%d.%m.%Y"),15,"#aabaca")
         title,value=MODULES[module_index]
-        if module_index==3:
-            value=f"Soll: {target:.1f} °C (Demo)"
         d.rounded_rectangle((8,101,312,190),radius=8,fill="#294252")
         label(160,122,title,20)
         label(160,154,value,21)
@@ -139,104 +127,18 @@ def draw_screen(display, target, settings=False, timeout=60, weekly=None, day=0,
         label(160,215,"Zurück",18)
         display.display(image)
         return
-    if settings == "overview":
-        label(160,43,"Tagesübersicht",18)
-        for i,name in enumerate(DAYS):
-            x=4+i*45
-            d.rounded_rectangle((x,58,x+41,89),radius=4,fill="#486b80" if i==day else "#294252")
-            label(x+20,73,name,14)
-        for i,(m,t) in enumerate(weekly.days[day]):
-            y=94+(i//2)*32
-            x=5+(i%2)*157
-            d.rounded_rectangle((x,y,x+151,y+29),radius=4,fill="#294252")
-            label(x+75,y+14,f"{m//60:02d}:{m%60:02d}  {t:.1f}°",15)
-        d.rounded_rectangle((5,198,155,235),radius=6,fill="#294252")
-        label(80,216,"Bearbeiten",16)
-        d.rounded_rectangle((165,198,315,235),radius=6,fill="#294252")
-        label(240,216,"Zurück",16)
-        display.display(image)
-        return
-    if settings == "copy":
-        label(160,45,"Kopieren nach",19)
-        label(160,69,"Quelle: "+DAYS[day],15)
-        for i,name in enumerate(DAYS):
-            x=5+(i%4)*79
-            y=85+(i//4)*49
-            d.rounded_rectangle((x,y,x+72,y+43),radius=6,fill="#405261" if i==day else "#294252")
-            label(x+36,y+21,name,19)
-        label(160,184,"Tag antippen = kopieren",14)
-        d.rounded_rectangle((5,198,315,235),radius=6,fill="#294252")
-        label(160,216,"Fertig",18)
-        display.display(image)
-        return
-    if settings == "weekly":
-        label(160,43,"7-Tage-Programm",18)
-        def button(x,y,w,h,txt):
-            d.rounded_rectangle((x,y,x+w,y+h),radius=5,fill="#294252")
-            label(x+w//2,y+h//2,txt,14)
-        for i,name in enumerate(DAYS):
-            x=4+i*45
-            d.rounded_rectangle((x,58,x+41,89),radius=4,fill="#486b80" if i==day else "#294252")
-            label(x+20,73,name,14)
-        entries=weekly.days[day]
-        m,t=entries[slot]
-        label(160,103,f"Zeitraum {slot+1}/{len(entries)} | Zeit antippen: {'Std' if getattr(weekly,'hour_step',False) else 'Min'}",12)
-        button(4,115,40,34,"-")
-        label(87,132,f"{m//60:02d}:{m%60:02d}",19)
-        button(130,115,40,34,"+")
-        button(180,115,34,34,"-")
-        label(248,132,f"{t:.1f}°",17)
-        button(282,115,34,34,"+")
-        button(4,155,60,35,"Weiter")
-        button(68,155,58,35,"Neu")
-        button(130,155,58,35,"Loesch.")
-        button(192,155,124,35,"Kopieren")
-        button(4,198,150,37,"Auto: "+("AN" if weekly.enabled else "AUS"))
-        button(160,198,156,37,"Übersicht")
-        display.display(image)
-        return
     if settings:
         label(160,45,"System / Display",19)
         label(160,69,datetime.now().strftime("%d.%m.%Y %H:%M"),14)
         label(160,88,f"WLAN IP: {address}",14)
         label(160,107,f"Laufzeit: {uptime}  |  Basis {__version__}",13)
-        d.rounded_rectangle((12,122,210,182),radius=8,fill="#294252")
-        label(111,145,"7-Tage-",20)
-        label(111,166,"Programm",20)
-        d.rounded_rectangle((218,122,308,182),radius=8,fill="#294252")
-        label(263,140,"Display",14)
-        label(263,163,"Immer an" if timeout==0 else f"{timeout} Sek.",15)
+        d.rounded_rectangle((12,122,308,182),radius=8,fill="#294252")
+        label(160,140,"Displayabschaltung",16)
+        label(160,163,"Immer an" if timeout==0 else f"{timeout} Sek.",18)
         d.rounded_rectangle((12,190,308,232),radius=8,fill="#294252")
         label(160,211,"Startseite",20)
         display.display(image)
         return
-    label(80,51,"Ist (Demo)",15,"#aabaca")
-    label(240,51,"Soll",15,"#aabaca")
-    label(80,83,"21,4 °C",29)
-    label(240,83,f"{target:.1f}".replace(".",",")+" °C",29,"#ffb45c")
-    for x,s in [(20,"−"),(180,"+")]:
-        d.rounded_rectangle((x,112,x+120,170),radius=10,fill="#294252")
-        label(x+60,141,s,36)
-    if weekly and weekly.enabled:
-        now=datetime.now()
-        upcoming=None
-        for offset in range(8):
-            date=now.date()+timedelta(days=offset)
-            for m,t in weekly.days[date.weekday()]:
-                if offset or m>now.hour*60+now.minute:
-                    upcoming=f"Nächster: {DAYS[date.weekday()]} {m//60:02d}:{m%60:02d} / {t:.1f}°"
-                    break
-            if upcoming:
-                break
-        label(160,190,upcoming or "SIMULATION",13)
-    else:
-        label(160,190,"Simulierter Heizbedarf: "+("JA" if target>21.4 else "NEIN"),13)
-    d.rounded_rectangle((7,201,211,236),radius=6,fill="#294252")
-    label(110,219,"SIM / "+("AUTO" if weekly and weekly.enabled else "MANUELL"),14,"#7ce4a2")
-    d.rounded_rectangle((220,201,313,236),radius=6,fill="#294252")
-    label(266,219,"Menü",15)
-    display.display(image)
-
 def press(bus, gesture=False):
     # Collect short bursts immediately; accept ordinary short taps.
     values=[]
@@ -271,12 +173,7 @@ def main():
     GPIO.setmode(GPIO.BCM)
     display=None
     bus=spidev.SpiDev()
-    target=load_target()
     settings="home"
-    weekly=Weekly()
-    day=datetime.now().weekday()
-    slot=0
-    active_key=None
     timeout=load_timeout()
     asleep=False
     last_activity=time.monotonic()
@@ -289,17 +186,10 @@ def main():
         bus.open(0,1)
         bus.max_speed_hz=1_000_000
         bus.mode=0
-        draw_screen(display,target,settings,timeout,weekly,day,slot)
-        print("Simulation UI ready. Heating disabled. Ctrl+C to exit.",flush=True)
+        draw_screen(display,settings,timeout)
+        print("Panel ready. No local heating control.",flush=True)
         while True:
             now=time.monotonic()
-            if weekly.enabled:
-                key, scheduled=weekly.active(datetime.now())
-                if key!=active_key:
-                    active_key=key
-                    target=scheduled
-                    last_refresh=0
-                    print(f'Scheduled simulation setpoint: {target}',flush=True)
             if asleep:
                 if GPIO.input(27)==GPIO.LOW:
                     GPIO.output(18,GPIO.LOW)
@@ -310,7 +200,7 @@ def main():
                     last_activity=time.monotonic()
                     last_refresh=0
                     next_module=time.monotonic()+MODULE_SECONDS
-                    draw_screen(display,target,settings,timeout,weekly,day,slot)
+                    draw_screen(display,settings,timeout)
                 else:
                     time.sleep(0.03)
                 continue
@@ -318,7 +208,7 @@ def main():
                 module_index=(module_index+1)%len(MODULES)
                 next_module=now+MODULE_SECONDS
                 last_refresh=0
-            elif (settings == "module" or settings is False) and now-last_activity>=DETAIL_SECONDS:
+            elif settings == "module" and now-last_activity>=DETAIL_SECONDS:
                 settings="home"
                 next_module=now+MODULE_SECONDS
                 last_refresh=0
@@ -327,7 +217,7 @@ def main():
                 asleep=True
                 continue
             if now-last_refresh>=10:
-                draw_screen(display,target,settings,timeout,weekly,day,slot)
+                draw_screen(display,settings,timeout)
                 last_refresh=now
             if GPIO.input(27)!=GPIO.LOW:
                 time.sleep(0.03)
@@ -337,7 +227,6 @@ def main():
             if point is None:
                 continue
             x,y=point
-            old=target
             old_timeout=timeout
             if settings == "home":
                 if y==-1 and x in (-1,-2):
@@ -350,128 +239,26 @@ def main():
                     elif 82<=x<=238:
                         settings=True
                 elif 8<=x<=312 and 101<=y<=190:
-                    settings=False if module_index==3 else "module"
+                    settings="module"
                 next_module=time.monotonic()+MODULE_SECONDS
-                draw_screen(display,target,settings,timeout,weekly,day,slot)
+                draw_screen(display,settings,timeout)
             elif settings == "module":
                 if 8<=x<=312 and 195<=y<=236:
                     settings="home"
                     next_module=time.monotonic()+MODULE_SECONDS
-                    draw_screen(display,target,settings,timeout,weekly,day,slot)
-            elif settings == "overview":
-                if 58<=y<=89 and 4<=x<=318:
-                    day=min(6,(x-4)//45)
-                    slot=0
-                elif 94<=y<=187:
-                    selected=((y-94)//32)*2+int(x>=162)
-                    if selected<len(weekly.days[day]):
-                        slot=selected
-                        settings="weekly"
-                elif 198<=y<=235:
-                    settings="weekly" if x<=155 else True
-                draw_screen(display,target,settings,timeout,weekly,day,slot)
-            elif settings == "copy":
-                if 85<=y<=177:
-                    row=(y-85)//49
-                    col=(x-5)//79
-                    dest=row*4+col
-                    if 0<=col<4 and 0<=dest<7 and dest!=day:
-                        weekly.days[dest]=[p.copy() for p in weekly.days[day]]
-                        try:
-                            weekly.save()
-                            print(f"Copied {DAYS[day]} to {DAYS[dest]}",flush=True)
-                        except OSError as exc:
-                            print(f"Cannot save schedule: {exc}",flush=True)
-                        active_key=None
-                elif 198<=y<=235:
-                    settings="weekly"
-                draw_screen(display,target,settings,timeout,weekly,day,slot)
-            elif settings == "weekly":
-                entries=weekly.days[day]
-                m,t=entries[slot]
-                changed=False
-                if 58<=y<=89 and 4<=x<=318:
-                    day=min(6,(x-4)//45)
-                    slot=0
-                elif 115<=y<=149:
-                    if x<=44 or 130<=x<=170:
-                        step=(60 if getattr(weekly,"hour_step",False) else 15)*(-1 if x<=44 else 1)
-                        new=(m+step)%1440
-                        if new not in [p[0] for j,p in enumerate(entries) if j!=slot]:
-                            entries[slot]=[new,t]
-                            entries.sort()
-                            slot=entries.index([new,t])
-                            changed=True
-                    elif 45<=x<=129:
-                        weekly.hour_step=not getattr(weekly,"hour_step",False)
-                    elif 180<=x<=214 or 282<=x<=316:
-                        entries[slot][1]=max(10,min(30,t+(-0.5 if x<=214 else 0.5)))
-                        changed=True
-                elif 155<=y<=190:
-                    if x<=64:
-                        slot=(slot+1)%len(entries)
-                    elif 68<=x<=126 and len(entries)<6:
-                        new=next((v for v in range(0,1440,15) if v not in [p[0] for p in entries]),None)
-                        if new is not None:
-                            entries.append([new,t])
-                            entries.sort()
-                            slot=entries.index([new,t])
-                            changed=True
-                    elif 130<=x<=188 and len(entries)>1:
-                        entries.pop(slot)
-                        slot=min(slot,len(entries)-1)
-                        changed=True
-                    elif 192<=x<=316:
-                        settings="copy"
-                elif 198<=y<=235:
-                    if x<=154:
-                        weekly.enabled=not weekly.enabled
-                        changed=True
-                    elif x>=160:
-                        settings="overview"
-                if changed:
-                    try:
-                        weekly.save()
-                    except OSError as exc:
-                        print(f"Cannot save schedule: {exc}",flush=True)
-                    active_key=None
-                draw_screen(display,target,settings,timeout,weekly,day,slot)
-            elif settings:
-                if 12<=x<=210 and 122<=y<=182:
-                    settings="overview"
-                    draw_screen(display,target,settings,timeout,weekly,day,slot)
-                elif 218<=x<=308 and 122<=y<=182:
+                    draw_screen(display,settings,timeout)
+            elif settings is True:
+                if 12<=x<=308 and 122<=y<=182:
                     timeout=TIMEOUTS[(TIMEOUTS.index(timeout)+1)%len(TIMEOUTS)]
-                    draw_screen(display,target,settings,timeout,weekly,day,slot)
                 elif 12<=x<=308 and 190<=y<=232:
                     settings="home"
                     next_module=time.monotonic()+MODULE_SECONDS
-                    draw_screen(display,target,settings,timeout,weekly,day,slot)
-            elif 7<=x<=211 and 201<=y<=236:
-                weekly.enabled=not weekly.enabled
-                active_key=None
-                try:
-                    weekly.save()
-                    if not weekly.enabled:
-                        save_target(target,timeout)
-                except OSError as exc:
-                    print(f"Cannot save mode: {exc}",flush=True)
-                draw_screen(display,target,settings,timeout,weekly,day,slot)
-            elif 220<=x<=313 and 201<=y<=236:
-                settings=True
-                draw_screen(display,target,settings,timeout,weekly,day,slot)
-            elif 112<=y<=170:
-                if 20<=x<=140:
-                    target=max(10.0,target-0.5)
-                elif 180<=x<=300:
-                    target=min(30.0,target+0.5)
-            if target!=old or timeout!=old_timeout:
-                try:
-                    save_target(target, timeout)
-                except OSError as exc:
-                    print(f"Cannot save setpoint: {exc}",flush=True)
-                draw_screen(display,target,settings,timeout,weekly,day,slot)
-                print(f"Simulated setpoint: {target:.1f} C",flush=True)
+                if timeout!=old_timeout:
+                    try:
+                        save_timeout(timeout)
+                    except OSError as exc:
+                        print(f"Cannot save display timeout: {exc}",flush=True)
+                draw_screen(display,settings,timeout)
             while GPIO.input(27)==GPIO.LOW:
                 time.sleep(0.02)
             time.sleep(0.04)
