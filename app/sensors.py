@@ -2,6 +2,8 @@
 import importlib
 import logging
 import math
+import re
+from pathlib import Path
 import time
 
 LOG = logging.getLogger(__name__)
@@ -111,8 +113,62 @@ class BH1750:
         self.bus.close()
 
 
+class DS18B20:
+    def __init__(self, config):
+        serial = config["serial"]
+        if not re.fullmatch(r"28-[0-9a-f]{12}", serial):
+            raise ValueError("Invalid 1-Wire ID")
+        self.path = Path("/sys/bus/w1/devices") / serial / "w1_slave"
+
+    def read(self):
+        lines = self.path.read_text().splitlines()
+        if len(lines) < 2 or not lines[0].endswith("YES"):
+            raise ValueError("1-Wire CRC failed")
+        value = int(lines[1].split("t=", 1)[1])/1000
+        if not -55 <= value <= 125:
+            raise ValueError("Temperature outside range")
+        return value
+
+    def close(self):
+        pass
+
+
+class BME280:
+    """Linux IIO bme280 driver; requires kernel binding before use."""
+    def __init__(self, config):
+        bus = int(config.get("bus", 1))
+        address = int(str(config.get("address", "0x76")), 0)
+        if address not in (0x76, 0x77):
+            raise ValueError("Invalid BME280 address")
+        parent = Path("/sys/bus/i2c/devices") / f"{bus}-{address:04x}"
+        devices = list(parent.glob("iio:device*"))
+        if len(devices) != 1:
+            raise OSError("BME280 IIO device missing")
+        self.path = devices[0]
+
+    def read(self):
+        def read(name):
+            return float((self.path / name).read_text())
+        temperature = read("in_temp_input")/1000
+        humidity = read("in_humidityrelative_input")/1000
+        pressure = read("in_pressure_input")*10
+        if not (-40 <= temperature <= 85 and 0 <= humidity <= 100 and 300 <= pressure <= 1100):
+            raise ValueError("BME280 value outside range")
+        return {"temperature": round(temperature, 2), "humidity": round(humidity, 2),
+                "pressure": round(pressure, 2)}
+
+    def close(self):
+        pass
+
+
+class LD2410(Motion):
+    """Digital OUT pin, not UART engineering mode."""
+    pass
+
+
 DRIVERS = {"motion": Motion, "mlx90614": FloorTemperature,
-           "reed": ReedContact, "sht31": SHT31, "bh1750": BH1750}
+           "reed": ReedContact, "sht31": SHT31, "bh1750": BH1750,
+           "ds18b20": DS18B20, "bme280": BME280, "ld2410": LD2410}
 
 
 class SensorManager:
@@ -131,7 +187,7 @@ class SensorManager:
             interval = float(config.get("interval", 5))
             if not math.isfinite(interval) or interval < 0.1:
                 raise ValueError("Invalid sampling interval")
-            if kind in ("motion", "reed"):
+            if kind in ("motion", "reed", "ld2410"):
                 pin = int(config["pin"])
                 if pin in pins or pin in RESERVED or pin not in range(2, 28):
                     raise ValueError("GPIO conflict")
