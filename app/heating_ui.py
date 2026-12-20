@@ -205,7 +205,8 @@ def main():
                     display.close()
                     display=None
         try:
-            sensors=start_sensors(core.modules if display is not None else None)
+            sensors=start_sensors(core.modules if display is not None else None,
+                                  getattr(display, 'pwm', None) is not None)
         except Exception as exc:
             print(f"Sensor bridge unavailable: {type(exc).__name__}",flush=True)
         if display is None:
@@ -243,6 +244,8 @@ def main():
                         asleep=not value
                         last_activity=now
                         last_refresh=0
+                    elif key == "brightness" and getattr(display, "pwm", None) is not None:
+                        display.set_brightness(value)
                     elif key == "rotation":
                         rotation=value
                         next_module=now+core.rotate_seconds
@@ -258,7 +261,7 @@ def main():
                         settings="home"
                         next_module=now+core.rotate_seconds
                         last_refresh=0
-                remote.publish(not asleep,rotation,timeout,module_index)
+                remote.publish(not asleep,rotation,timeout,module_index,getattr(display, 'brightness', None))
             if asleep:
                 if touch.pressed():
                     display.power(True)
