@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from app.panel_core import CONFIG, DEFAULTS, ENTITY, PanelCore
-from app import admin_sensors, admin_system, admin_maintenance, admin_update, admin_backup, touch_calibration
+from app import admin_sensors, admin_system, admin_maintenance, admin_update, admin_backup, touch_calibration, admin_profiles
 
 LOG = logging.getLogger(__name__)
 PAGE = Path(__file__).with_name("web_admin.html")
@@ -59,6 +59,9 @@ def candidate(data):
         entity = m.get("entity", "")
         if not isinstance(entity, str) or (entity and not ENTITY.fullmatch(entity)):
             raise ValueError("Invalid entity")
+        duration = m.get("duration", 0)
+        if type(duration) is not int or (duration != 0 and not 3 <= duration <= 300):
+            raise ValueError("Invalid module duration")
         for key in ("control", "enabled"):
             if key in m and type(m[key]) is not bool:
                 raise ValueError("Invalid module flag")
@@ -166,6 +169,9 @@ def start_admin():
             path = urlsplit(self.path).path
             if path in ("/", "/admin"):
                 return self.reply(200, PAGE.read_bytes(), True)
+            if path == "/api/profiles":
+                with lock:
+                    return self.reply(200, {"names": sorted(admin_profiles.profiles())})
             if path == "/api/calibration":
                 return self.reply(200, touch_calibration.status())
             if path == "/api/backups":
@@ -201,7 +207,7 @@ def start_admin():
                 return
             if self.headers.get("Origin") not in origins or self.headers.get("X-Admin-Token") != csrf:
                 return self.reply(403, {"error": "Request rejected"})
-            if self.path not in ("/api/test", "/api/save", "/api/mqtt/test", "/api/mqtt/save", "/api/sensors/save", "/api/hardware/save", "/api/maintenance/restart", "/api/maintenance/update", "/api/backups/create", "/api/backups/restore", "/api/calibration/start", "/api/calibration/cancel", "/api/calibration/save"):
+            if self.path not in ("/api/test", "/api/save", "/api/mqtt/test", "/api/mqtt/save", "/api/sensors/save", "/api/hardware/save", "/api/maintenance/restart", "/api/maintenance/update", "/api/backups/create", "/api/backups/restore", "/api/calibration/start", "/api/calibration/cancel", "/api/calibration/save", "/api/profiles/load", "/api/profiles/save", "/api/profiles/delete"):
                 return self.reply(404, {"error": "Not found"})
             try:
                 size = int(self.headers.get("Content-Length", "0"))
@@ -211,6 +217,8 @@ def start_admin():
                 with lock:
                     if self.path in ("/api/test", "/api/save"):
                         result = process(data, self.path == "/api/save")
+                    elif self.path.startswith("/api/profiles/"):
+                        result = admin_profiles.handle(self.path.rsplit("/", 1)[-1], data, atomic_write)
                     elif self.path == "/api/calibration/start":
                         if admin_update.status()["state"] in ("running", "restarting"):
                             raise ValueError("Update läuft")
