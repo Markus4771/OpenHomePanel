@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from app.panel_core import CONFIG, DEFAULTS, ENTITY, PanelCore
-from app import admin_sensors, admin_system, admin_maintenance, admin_update, admin_backup, touch_calibration, admin_profiles, sensor_diagnostics, panel_fleet, fleet_config, admin_dashboard, web_settings, admin_tests, design
+from app import admin_sensors, admin_system, admin_maintenance, admin_update, admin_backup, touch_calibration, admin_profiles, sensor_diagnostics, panel_fleet, fleet_config, admin_dashboard, web_settings, admin_tests, design, design_profiles
 
 LOG = logging.getLogger(__name__)
 PAGE = Path(__file__).with_name("web_admin.html")
@@ -169,6 +169,9 @@ def start_admin(core=None):
             path = urlsplit(self.path).path
             if path in ("/", "/admin"):
                 return self.reply(200, PAGE.read_bytes(), True)
+            if path == "/api/design/profiles":
+                with lock:
+                    return self.reply(200, {"names":sorted(design_profiles.profiles())})
             if path == "/api/design":
                 return self.reply(200, {"design":design.load(),"presets":design.PRESETS})
             if path == "/api/softwaretests":
@@ -229,7 +232,7 @@ def start_admin(core=None):
                 return
             if self.headers.get("Origin") not in origins or self.headers.get("X-Admin-Token") != csrf:
                 return self.reply(403, {"error": "Request rejected"})
-            if self.path not in ("/api/test", "/api/save", "/api/mqtt/test", "/api/mqtt/save", "/api/sensors/save", "/api/hardware/save", "/api/maintenance/restart", "/api/maintenance/update", "/api/backups/create", "/api/backups/restore", "/api/calibration/start", "/api/calibration/cancel", "/api/calibration/save", "/api/profiles/load", "/api/profiles/save", "/api/profiles/delete", "/api/fleet/send", "/api/fleet/resolve", "/api/fleet/update/send", "/api/fleet/update/resolve", "/api/webdisplay/save", "/api/softwaretests/start", "/api/design/save"):
+            if self.path not in ("/api/test", "/api/save", "/api/mqtt/test", "/api/mqtt/save", "/api/sensors/save", "/api/hardware/save", "/api/maintenance/restart", "/api/maintenance/update", "/api/backups/create", "/api/backups/restore", "/api/calibration/start", "/api/calibration/cancel", "/api/calibration/save", "/api/profiles/load", "/api/profiles/save", "/api/profiles/delete", "/api/fleet/send", "/api/fleet/resolve", "/api/fleet/update/send", "/api/fleet/update/resolve", "/api/webdisplay/save", "/api/softwaretests/start", "/api/design/save", "/api/design/profiles/load", "/api/design/profiles/save", "/api/design/profiles/delete", "/api/design/profiles/import", "/api/design/profiles/export"):
                 return self.reply(404, {"error": "Not found"})
             try:
                 size = int(self.headers.get("Content-Length", "0"))
@@ -239,6 +242,8 @@ def start_admin(core=None):
                 with lock:
                     if self.path in ("/api/test", "/api/save"):
                         result = process(data, self.path == "/api/save")
+                    elif self.path.startswith("/api/design/profiles/"):
+                        result = design_profiles.handle(self.path.rsplit("/",1)[-1],data,atomic_write)
                     elif self.path == "/api/design/save":
                         result = design.save(data, atomic_write)
                     elif self.path == "/api/softwaretests/start":
