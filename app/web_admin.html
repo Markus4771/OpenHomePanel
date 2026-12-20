@@ -62,13 +62,53 @@ function options(id,items,value){const p=el(id);p.replaceChildren();for(const it
 el("hardwareSave").onclick=async()=>{if(!csrf)return;el("hardwareSave").disabled=true;try{const r=await fetch("/api/hardware/save",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Token":csrf},body:JSON.stringify({display:el("displayType").value,touch:el("touchType").value,display_timeout:Number(el("displayTimeout").value),profile:{...values(el("hardwareFields")),affine:el("affine").value.split(",").map(Number)}})});const j=await r.json();if(!r.ok)throw Error(j.error||"Fehler");el("hardwareMessage").textContent="Gespeichert. Panel-Dienst neu starten."}catch(e){el("hardwareMessage").textContent=e.message}finally{el("hardwareSave").disabled=false}};
 async function systemRefresh(){el("systemRefresh").disabled=true;try{const r=await fetch("/api/system");if(!r.ok)throw Error("Systemdaten nicht verfügbar");const j=await r.json();const rows=[["Hostname",j.hostname],["Modell",j.model],["System",j.os],["Architektur",j.architecture],["CPU-Kerne",j.cpu_count],["CPU-Temperatur",j.cpu_temperature_c==null?null:j.cpu_temperature_c+" °C"],["Systemlast (1/5/15 min)",j.load_average?.map(x=>x.toFixed(2)).join(" / ")],["RAM verfügbar / gesamt",j.ram_total_mib==null?null:j.ram_available_mib+" / "+j.ram_total_mib+" MiB"],["Speicher frei / gesamt",j.disk_free_gib+" / "+j.disk_total_gib+" GiB"],["Laufzeit",j.uptime_seconds==null?null:Math.floor(j.uptime_seconds/3600)+" h "+Math.floor(j.uptime_seconds%3600/60)+" min"],["Prozess-ID",j.pid],["Framebuffer",j.framebuffer_devices?.join(", ")||"Keine"],["SPI",j.spi_devices?.join(", ")||"Keine"],["I²C",j.i2c_devices?.join(", ")||"Keine"]];el("systemInfo").replaceChildren();for(const [k,v] of rows){const p=document.createElement("p");const b=document.createElement("strong");b.textContent=k+": ";p.append(b,document.createTextNode(v??"Nicht verfügbar"));el("systemInfo").append(p)}el("systemMessage").textContent=""}catch(e){el("systemMessage").textContent=e.message}finally{el("systemRefresh").disabled=false}}
 el("systemRefresh").onclick=systemRefresh;systemRefresh();
-async function maintenance(check=false){el("versionCheck").disabled=true;try{const r=await fetch("/api/maintenance"+(check?"/check":""));const j=await r.json();if(!r.ok)throw Error(j.error||"Fehler");el("versionInfo").textContent="Installiert: "+j.installed.slice(0,12)+(j.available?" | GitHub: "+j.available.slice(0,12)+(j.different?" (abweichender Stand)":" (aktuell)"):"")+" | Arbeitsverzeichnis: "+(j.working_tree_clean?"sauber":"lokal geändert");el("restartPanel").disabled=!j.restart_supported;el("installUpdate").disabled=!(j.restart_supported&&j.working_tree_clean&&j.different);el("maintenanceMessage").textContent=""}catch(e){el("maintenanceMessage").textContent=e.message}finally{el("versionCheck").disabled=false}}
-el("versionCheck").onclick=()=>maintenance(true);maintenance();
-el("readLogs").onclick=async()=>{el("readLogs").disabled=true;try{const r=await fetch("/api/maintenance/logs");const j=await r.json();if(!r.ok)throw Error(j.error||"Fehler");el("serviceLogs").textContent=j.lines}catch(e){el("serviceLogs").textContent=e.message}finally{el("readLogs").disabled=false}};
-el("restartPanel").onclick=async()=>{if(!csrf||!confirm("Panel-Dienst neu starten? Display und Weboberfläche sind kurz nicht verfügbar."))return;el("restartPanel").disabled=true;try{const r=await fetch("/api/maintenance/restart",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Token":csrf},body:JSON.stringify({confirm:true})});if(!r.ok)throw Error("Neustart nicht angenommen");el("maintenanceMessage").textContent="Neustart angefordert. Bitte die Seite nach dem Neustart neu laden."}catch(e){el("maintenanceMessage").textContent=e.message;el("restartPanel").disabled=false}};
-let updatePoll=null;
-async function pollUpdate(){try{const r=await fetch("/api/maintenance/update");if(!r.ok)throw Error();const j=await r.json();el("updateStatus").textContent=j.message;if(j.state!=="running"){clearInterval(updatePoll);updatePoll=null;if(j.state==="error")await maintenance(true)}}catch{el("updateStatus").textContent="Verbindung unterbrochen. Bitte Seite neu laden und installierten Stand prüfen.";clearInterval(updatePoll);updatePoll=null}}
-el("installUpdate").onclick=async()=>{if(!csrf||!confirm("Verfügbares Codeupdate von GitHub installieren?"))return;el("installUpdate").disabled=true;el("restartPanel").disabled=true;try{const r=await fetch("/api/maintenance/update",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Token":csrf},body:JSON.stringify({confirm:true})});if(!r.ok)throw Error("Update nicht angenommen");el("updateStatus").textContent="Update angefordert";updatePoll=setInterval(pollUpdate,1500);pollUpdate()}catch(e){el("updateStatus").textContent=e.message;maintenance(true)}};
+let maintenanceInfo=null, operation=null, operationTimer=null;
+const pendingKey="openhomepanel.pending.v1";
+function savePending(){try{if(operation)sessionStorage.setItem(pendingKey,JSON.stringify(operation));else sessionStorage.removeItem(pendingKey)}catch{}}
+function lockMaintenance(){el("versionCheck").disabled=el("installUpdate").disabled=el("restartPanel").disabled=true}
+async function getJSON(path){const r=await fetch(path,{cache:"no-store",signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
+function showVersion(j){maintenanceInfo=j;el("versionInfo").textContent="Installiert: "+j.installed.slice(0,12)+(j.available?" | GitHub: "+j.available.slice(0,12)+(j.different?" (abweichender Stand)":" (aktuell)"):"")+" | Arbeitsverzeichnis: "+(j.working_tree_clean?"sauber":"lokal geändert");el("restartPanel").disabled=!j.restart_supported;el("installUpdate").disabled=!(j.restart_supported&&j.working_tree_clean&&j.different)}
+async function maintenance(check=false){if(operation)return;el("versionCheck").disabled=true;try{showVersion(await getJSON("/api/maintenance"+(check?"/check":"")));el("maintenanceMessage").textContent=""}catch(e){el("maintenanceMessage").textContent=e.message}finally{el("versionCheck").disabled=false}}
+function schedulePoll(){clearTimeout(operationTimer);operationTimer=setTimeout(pollOperation,1500)}
+async function pollOperation(){
+ if(!operation)return;
+ const op=operation, message=el(op.kind==="update"?"updateStatus":"maintenanceMessage");
+ if(Date.now()>op.deadline){operation=null;savePending();message.textContent="Zeitlimit erreicht. Neustart oder Update konnte nicht bestätigt werden. Bitte Dienststatus und Git-Stand per SSH prüfen.";el("versionCheck").disabled=false;return}
+ try{
+  const j=await getJSON("/api/maintenance");
+  if(j.invocation&&j.invocation!==op.invocation){
+   if(j.ready&&j.running_commit===op.target&&j.installed===op.target){
+    operation=null;savePending();const result=op.kind==="update"?"Update erfolgreich installiert: "+op.target.slice(0,12):"Panel-Dienst erfolgreich neu gestartet";
+    try{sessionStorage.setItem("openhomepanel.result.v1",result);location.reload();return}catch{message.textContent=result;showVersion(j);el("versionCheck").disabled=false;return}
+   }
+   message.textContent="Neuer Dienst erreichbar; Initialisierung oder Versionsprüfung läuft.";
+  }else if(op.kind==="update"){
+   const u=await getJSON("/api/maintenance/update");
+   if(u.state==="error"){operation=null;savePending();message.textContent=u.message;await maintenance(true);return}
+   message.textContent=u.message||"Warte auf Neustart und Versionsprüfung.";
+  }else{message.textContent="Warte auf Neustart des Panel-Dienstes."}
+ }catch{message.textContent="Dienst vorübergehend nicht erreichbar. Automatische Wiederverbindung läuft."}
+ if(operation===op)schedulePoll();
+}
+async function beginOperation(kind){
+ if(operation||!csrf||!maintenanceInfo)return;
+ const target=kind==="update"?maintenanceInfo.available:maintenanceInfo.installed;
+ if(!target||!maintenanceInfo.invocation)return;
+ if(!confirm(kind==="update"?"Codeupdate "+target.slice(0,12)+" installieren und Dienst neu starten?":"Panel-Dienst neu starten?"))return;
+ operation={kind,target,invocation:maintenanceInfo.invocation,deadline:Date.now()+180000};savePending();lockMaintenance();
+ const message=el(kind==="update"?"updateStatus":"maintenanceMessage");
+ message.textContent="Anfrage wird gesendet.";
+ try{const r=await fetch("/api/maintenance/"+kind,{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Token":csrf},body:JSON.stringify({confirm:true,target}),signal:AbortSignal.timeout(8000)});if(!r.ok){operation=null;savePending();message.textContent="Anfrage abgelehnt (HTTP "+r.status+")";await maintenance(true);return}}
+ catch{message.textContent="Antwort nicht erhalten. Dienstzustand wird überprüft."}
+ schedulePoll();
+}
+el("versionCheck").onclick=()=>maintenance(true);
+el("readLogs").onclick=async()=>{el("readLogs").disabled=true;try{const j=await getJSON("/api/maintenance/logs");el("serviceLogs").textContent=j.lines}catch(e){el("serviceLogs").textContent=e.message}finally{el("readLogs").disabled=false}};
+el("restartPanel").onclick=()=>beginOperation("restart");
+el("installUpdate").onclick=()=>beginOperation("update");
+(async()=>{let result=null;try{operation=JSON.parse(sessionStorage.getItem(pendingKey)||"null");result=sessionStorage.getItem("openhomepanel.result.v1");sessionStorage.removeItem("openhomepanel.result.v1")}catch{}
+ if(operation){lockMaintenance();pollOperation()}else{await maintenance();if(result)el("updateStatus").textContent=result}
+})();
 async function backupList(){const r=await fetch("/api/backups");const j=await r.json();if(!r.ok)throw Error(j.error||"Fehler");options("backupList",j.backups,j.backups[0]||"");el("backupRestore").disabled=!j.backups.length}
 let backupBusy=false;
 async function backupAction(path,payload){if(!csrf||backupBusy)return;backupBusy=true;el("backupCreate").disabled=el("backupRestore").disabled=true;try{const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Token":csrf},body:JSON.stringify(payload)});const j=await r.json();if(!r.ok)throw Error(j.error||"Fehler");el("backupMessage").textContent=j.restored?"Wiederhergestellt. Rücksicherung: "+j.recovery+". Panel-Dienst neu starten und Seite neu laden.":"Sicherung erstellt: "+j.id;}catch(e){el("backupMessage").textContent=e.message}finally{backupBusy=false;el("backupCreate").disabled=false;backupList().catch(e=>{el("backupMessage").textContent=e.message})}}
