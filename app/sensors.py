@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 import time
 from app.hardware_profile import reserved
+from app import sensor_diagnostics
 
 LOG = logging.getLogger(__name__)
 # BCM pins reserved by the display, touch, SPI and I2C buses.
@@ -205,15 +206,18 @@ class SensorManager:
                 continue
             config = entry["config"]
             entry["due"] = now + entry["interval"]
+            error = ""
             try:
                 if entry["driver"] is None:
                     entry["driver"] = DRIVERS[config["type"]](config)
                 value = entry["driver"].read()
-            except Exception:
+            except Exception as exc:
+                error = type(exc).__name__
                 LOG.warning("Sensor %s unavailable", config["id"], exc_info=True)
                 self._close(entry)
                 entry["due"] = now + max(5, entry["interval"])
                 value = None
+            sensor_diagnostics.record(config, value, error)
             try:
                 self.publish(config, value)
             except Exception:
