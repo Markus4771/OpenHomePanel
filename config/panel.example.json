@@ -1,0 +1,35 @@
+{
+  "ha_url": "",
+  "ha_token_file": "~/.config/openheatingcontrol/ha.token",
+  "allow_insecure_http": false,
+  "poll_seconds": 10,
+  "rotate_seconds": 10,
+  "modules": [
+    {
+      "title": "Wetter",
+      "entity": "weather.home"
+    },
+    {
+      "title": "Müllabfuhr",
+      "entity": "sensor.naechste_muellabfuhr"
+    },
+    {
+      "title": "Hausmodus",
+      "entity": "input_select.hausmodus"
+    },
+    {
+      "title": "Fußbodenheizung",
+      "entity": "climate.fussbodenheizung",
+      "attribute": "current_temperature",
+      "unit": "°C"
+    },
+    {
+      "title": "Energie",
+      "entity": "sensor.stromverbrauch"
+    },
+    {
+      "title": "Fenster / Alarm",
+      "entity": "alarm_control_panel.home"
+    }
+  ]
+}
