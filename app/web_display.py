@@ -58,10 +58,12 @@ def start_web(core):
                 if lan:
                     cards = [{**card, "controls": []} for card in cards]
                 theme=design.load()
+                effect,elapsed=design_effects.phase(theme)
                 return self.reply(200, {"online": online, "cards": cards,
                                         "rotate_seconds": core.rotate_seconds,
                                         "design": theme,
-                                        "effect": design_effects.resolve(theme["effect"]),
+                                        "effect": effect,
+                                        "effect_elapsed": elapsed,
                                         "csrf": token,
                                         "control_enabled": control_enabled})
             self.reply(404, {"error": "Not found"})
