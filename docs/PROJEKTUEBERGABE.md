@@ -1,6 +1,6 @@
 # OpenHomePanel – Projektbeschreibung und Übergabe für neue Chats
 
-Stand: 20. Dezember 2026. Referenz: Quellcode auf main, zuletzt vor Erstellung dieser Dokumentation Commit e92d6fcc. Diese Datei ist ein Einstieg; bei Änderungen immer den tatsächlichen aktuellen Repository-Stand prüfen.
+Stand: 20. Dezember 2026. Referenz: Quellcode auf main, Designprofil- und Backup-Erweiterung bis Commit 02f8abf. Diese Datei ist ein Einstieg; bei Änderungen immer den tatsächlichen aktuellen Repository-Stand prüfen.
 
 ## Startprompt für einen neuen Chat
 
@@ -67,9 +67,9 @@ Design: vier Vorlagen, individuelle Farben, Schriftgröße, Radius, zwei Layouts
 
 1. Animationen: Mehrfachauswahl, wechselnde/zufällige Auswahl, individuelle Dauer, Geschwindigkeit, Größe, Zeitfenster und animierte Vorschau; weitere Motive (Küken, Bienen, Sternschnuppen, Gewitter, Konfetti, Müllauto, Energiefluss etc.). Kalenderanzeige von HA getrennt von dekorativer Datumsauswahl halten.
 2. Animationen durch HA (Wetterzustände, Anwesenheit, Ereignisse; nur Anzeige) und optional MQTT-Steuerung; Vollbild-Bildschirmschoner mit sicherem Rücksprung; begrenzter Import eigener GIFs ohne ausführbaren Fremdcode.
-3. Eigene Designprofile, Import/Export und Modulsymbole. Bestehende Einstellungen nicht verlieren.
-4. Automatisierte Tests für Design, Animationen, Zeitwahl, Bounds und neue Funktionen; Browser-JS-Syntax und tatsächliche Darstellung prüfen. CPU-/RAM-Last auf Pi Zero 2 W messen. Alte 26 Tests erneut ausführen.
-5. Backup-Auswahl um web.json/design.json erweitern, Restore-Kompatibilität für alte Snapshots beachten. Zugangsdaten separat sichern; keine Secrets in Exporten. Weitere Robustheitsprüfung für Touch-Kalibrierung, Fleet-Update und Installationswiederaufnahme.
+3. Eigene Designprofile und JSON-Import/Export implementiert (app/design_profiles.py); Praxistest offen. Modulsymbole noch offen.
+4. Zehn zusätzliche Tests in tests/test_design.py für Design, Animationen, Kalender, Profile und Backup implementiert (36 insgesamt, Ausführung offen); Browser-JS-Syntax und tatsächliche Darstellung prüfen. CPU-/RAM-Last auf Pi Zero 2 W messen. Alte 26 Tests erneut ausführen.
+5. Backup-Auswahl um web.json, design.json und design-profiles.json erweitert. Format 2 neu, Format 1 erhält neue Dateien; Praxistest offen. Zugangsdaten separat sichern; keine Secrets in Exporten. Weitere Robustheitsprüfung für Touch-Kalibrierung, Fleet-Update und Installationswiederaufnahme.
 6. Praktische HA-, MQTT-, Display-, Touch-, Sensor- und Multi-Panel-Tests; saubere Neuinstallation auf Pi und Debian-VM. Keine nicht getesteten Hardwaretreiber als garantiert unterstützt darstellen.
 7. Dokumentation aktuell halten und erst nach Abnahme eine Beta-Version veröffentlichen.
 
