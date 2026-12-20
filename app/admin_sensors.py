@@ -5,7 +5,7 @@ import re
 import secrets
 import threading
 from pathlib import Path
-from app.sensors import SensorManager, RESERVED
+from app.sensors import SensorManager, RESERVED, DRIVERS
 from app.mqtt_sensors import ID
 
 ROOT = Path.home() / ".config/openheatingcontrol"
@@ -102,7 +102,7 @@ def validate_sensors(data):
         if not isinstance(name, str) or not ID.fullmatch(name) or name in ids:
             raise ValueError("Invalid or duplicate sensor ID")
         ids.add(name)
-        if kind not in ("motion", "mlx90614") or type(s.get("enabled")) is not bool:
+        if kind not in DRIVERS or type(s.get("enabled")) is not bool:
             raise ValueError("Invalid sensor type")
         interval = s.get("interval", 5)
         if type(interval) not in (int, float) or not math.isfinite(interval) or not 0.1 <= interval <= 3600:
@@ -111,16 +111,25 @@ def validate_sensors(data):
         if not isinstance(label, str) or len(label) > 100:
             raise ValueError("Invalid sensor name")
         entry = {"id": name, "type": kind, "enabled": s["enabled"], "interval": interval, "name": label}
-        if kind == "motion":
+        if kind in ("motion", "reed"):
             pin = s.get("pin")
             if type(pin) is not int or pin in RESERVED or not 2 <= pin <= 27:
                 raise ValueError("Invalid or reserved GPIO")
             entry["pin"] = pin
+            if kind == "reed":
+                invert = s.get("invert", False)
+                if type(invert) is not bool:
+                    raise ValueError("Invalid contact polarity")
+                entry["invert"] = invert
         else:
             bus = s.get("bus", 1)
-            address = int(str(s.get("address", "0x5a")), 0)
+            address = int(str(s.get("address", {"mlx90614":"0x5a", "sht31":"0x44", "bh1750":"0x23"}[kind])), 0)
             if type(bus) is not int or not 0 <= bus <= 20 or not 8 <= address <= 119:
                 raise ValueError("Invalid I2C bus or address")
+            if kind == "sht31" and address not in (0x44, 0x45):
+                raise ValueError("Invalid SHT31 address")
+            if kind == "bh1750" and address not in (0x23, 0x5c):
+                raise ValueError("Invalid BH1750 address")
             entry.update(bus=bus, address=hex(address))
         result.append(entry)
     # Keep retired entries as disabled discovery tombstones.
@@ -133,6 +142,19 @@ def validate_sensors(data):
             result.append({**s, "enabled": False})
     if len(result) > 64:
         raise ValueError("Too many sensor IDs")
+    from app.mqtt_sensors import SensorBridge
+    objects, buses = set(), set()
+    for sensor in result:
+        for channel, _, _, _ in SensorBridge.channels(sensor):
+            obj = sensor["id"] + ("_" + channel if channel else "")
+            if obj in objects or obj in ("display_power", "display_rotation", "display_timeout", "display_module"):
+                raise ValueError("MQTT entity ID conflict")
+            objects.add(obj)
+        if sensor["enabled"] and "bus" in sensor:
+            key = (sensor["bus"], int(sensor["address"], 0))
+            if key in buses:
+                raise ValueError("Duplicate I2C address on same bus")
+            buses.add(key)
     SensorManager(result, lambda *args: None)
     return result
 
