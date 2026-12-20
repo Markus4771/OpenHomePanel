@@ -5,10 +5,11 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101820;color:#fff;font:18px system-ui,sans-serif;touch-action:pan-y}main{max-width:740px;margin:auto;padding:16px;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:14px}header,nav{display:flex;justify-content:space-between;align-items:center;gap:10px}#clock{text-align:center;font-size:clamp(42px,12vw,86px);font-variant-numeric:tabular-nums}#date{text-align:center;color:#aabaca}article{background:#294252;border-radius:12px;padding:24px;text-align:center;min-height:180px;overflow-wrap:anywhere}h2{margin:0 0 16px}#value{font-size:clamp(24px,6vw,48px)}button{background:#405b6b;color:white;border:1px solid #6c8492;border-radius:8px;min-height:48px;padding:10px 18px;font:inherit;cursor:pointer}button:disabled{opacity:.5}#controls{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}#position,#feedback{text-align:center;color:#aabaca;min-height:24px}#status{font-size:14px}button:focus-visible{outline:3px solid white}#detail{width:100%;margin-top:12px}
 :root{--bg:#101820;--surface:#294252;--text:#fff;--muted:#aabaca;--accent:#7ce4a2;--warning:#ffb45c;--scale:1;--radius:8px}body{background:var(--bg);color:var(--text);font-size:calc(18px * var(--scale))}article,button{background:var(--surface);color:var(--text);border-radius:var(--radius)}button{border-color:var(--muted)}#date,#position,#feedback{color:var(--muted)}#clock{font-size:calc(clamp(42px,12vw,86px) * var(--scale))}#value{font-size:calc(clamp(24px,6vw,48px) * var(--scale))}body[data-layout="value_focus"] #value{font-size:calc(clamp(32px,8vw,60px) * var(--scale))}body[data-layout="value_focus"] h2{font-size:1em}button:focus-visible{outline-color:var(--accent)}
+#effectCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#clockArea{position:relative}#clock,#date{position:relative;z-index:1}
 </style></head>
 <body><main>
 <header><strong>OpenHomePanel</strong><span id="status">HA: offline</span></header>
-<div id="clock"></div><div id="date"></div>
+<div id="clockArea"><canvas id="effectCanvas" width="320" height="100" aria-hidden="true"></canvas><div id="clock"></div><div id="date"></div></div>
 <article id="card"><h2 id="title">Verbindung wird aufgebaut</h2><div id="value"></div><div id="target"></div><div id="controls"></div><div id="feedback" aria-live="polite"></div><button id="detail">Details</button></article>
 <div id="position"></div><nav><button id="prev" aria-label="Vorheriges Modul">‹</button><button id="pause">Pause</button><button id="next" aria-label="Nächstes Modul">›</button></nav>
 </main><script>
@@ -60,6 +61,26 @@ el("detail").onclick=()=>{detail=!detail;reset();render()};
 el("card").addEventListener("pointerdown",e=>{startX=e.clientX});
 el("card").addEventListener("pointerup",e=>{if(startX!==null&&Math.abs(e.clientX-startX)>70)move(e.clientX<startX?1:-1);startX=null});
 document.addEventListener("keydown",e=>{if(e.key==="ArrowLeft")move(-1);if(e.key==="ArrowRight")move(1)});
+function effectsFrame(){
+ const ctx=el("effectCanvas").getContext("2d");ctx.clearRect(0,0,320,100);
+ const t=data?.design;
+ if(!t||detail||document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches||!data.effect||data.effect==="off")return;
+ const now=new Date(),elapsed=(now.getHours()*3600+now.getMinutes()*60+now.getSeconds()+now.getMilliseconds()/1000)%t.effect_interval;
+ if(elapsed>=10)return;
+ const n=2+Math.floor(t.effect_intensity/10);
+ for(let i=0;i<n;i++){
+  const x=10+((i*19+Math.floor(5*Math.sin(elapsed+i))+47)%47)+(i%2?258:0),y=8+(i*17+elapsed*(9+i%3*3))%80;
+  if(data.effect==="snow"){ctx.fillStyle=t.muted;ctx.beginPath();ctx.arc(x,y,1+i%3,0,Math.PI*2);ctx.fill()}
+  if(data.effect==="leaves"){ctx.fillStyle=["#b66c36","#e9ac52","#c47f43"][i%3];ctx.beginPath();ctx.ellipse(x,y,4,2,elapsed+i,0,Math.PI*2);ctx.fill()}
+  if(data.effect==="stars"){const r=1+(1+Math.sin(elapsed*3+i))*1.5;ctx.strokeStyle=t.accent;ctx.beginPath();ctx.moveTo(x-r,y);ctx.lineTo(x+r,y);ctx.moveTo(x,y-r);ctx.lineTo(x,y+r);ctx.stroke()}
+ }
+ if(data.effect==="rabbit"){
+  const x=(elapsed<5?0:258)+18+(elapsed%5)*6,y=75-Math.abs(Math.sin(elapsed*4))*12;
+  function oval(dx,dy,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x+dx,y+dy,rx,ry,0,0,Math.PI*2);ctx.fill()}
+  oval(0,0,10,7,"#bf9b7d");oval(9,-10,6,6,"#bf9b7d");oval(7,-20,2,7,"#bf9b7d");oval(12,-20,2,7,"#bf9b7d");oval(-11,-3,4,4,"#f3e8d6");oval(12,-11,1,1,"#29221e");
+ }
+}
+setInterval(effectsFrame,100);
 clock();reset();refresh();setInterval(clock,1000);setInterval(refresh,2000);
 setInterval(()=>{if(Date.now()<deadline||busy)return;if(detail){detail=false;reset();render()}else if(!paused)move(1)},250);
 </script></body></html>
