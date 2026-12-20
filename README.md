@@ -20,9 +20,11 @@ Fortgeschrittene Alpha-Version. Die Grundfunktionen, das Webdisplay und die Admi
 - Hardwareprofile, Touch-Kalibrierung, optionale PWM-Hintergrundbeleuchtung.
 - Webdisplay, HTTPS-Administration, Live-Sensordiagnose, Watchdog und Konfigurationssicherung.
 - Optionale Multi-Panel-Übersicht sowie Konfigurations- und Updatevorschläge mit Bestätigung am Zielgerät.
-- Live-Dashboard und Softwaretests in der Webadministration (26 Tests vor den jüngsten Designänderungen auf dem Pi bestanden).
+- Live-Dashboard und Softwaretests in der Webadministration (36 Tests auf dem Pi bestanden (6,06 s); inzwischen 41 Tests vorgesehen, erneute Ausführung offen).
 - Gemeinsame Designvorlagen für TFT und Webdisplay, individuelle Farben, Schriftgrößen, Layouts und 20 dekorative Animationen.
-- Optionales HTTPS für das Webdisplay; LAN-Zugriff weiterhin ausschließlich lesbar.
+- Eigene Designprofile (bis zu 50), JSON-Import/Export, Animationslisten mit abwechselnder oder zufälliger Auswahl, Dauer, Geschwindigkeit, Größe, tägliche Zeitfenster und animierte Vorschau.
+- Optionales HTTPS für das Webdisplay; eigene LAN-Steuerbefehle bleiben gesperrt.
+- Experimentelle Einbettung originaler Home-Assistant-Lovelace-Ansichten im Webdisplay, standardmäßig deaktiviert. Browseranmeldung und HA-Einbettungsfreigabe erforderlich; native Entitätsanzeige bleibt erhalten.
 
 ## Neuinstallation
 
@@ -74,4 +76,4 @@ Bei Verbindungsverlust werden HA-Daten als nicht verfügbar gekennzeichnet und S
 
 ## Offene Arbeiten
 
-Erweiterte Design- und Animationstests, Praxistests der eigenen Designprofile (JSON-Import/Export) und der erweiterten Sicherung, Animationsverwaltung, Home-Assistant-Ereignisanbindung für Effekte, vollständige praktische Hardware-/HA-/MQTT-/Multi-Panel-Tests und Installationsprüfung auf frischem Debian/Raspberry Pi OS. Siehe [Projektübergabe und Backlog](docs/PROJEKTUEBERGABE.md).
+Praktische Prüfung der originalen HA-Ansichten und der erweiterten Animationsverwaltung, erneuter Lauf aller 41 Tests, zusätzliche Regressionstests für Einbettung und Skalierung, HA-/MQTT-Ereignisanbindung für Effekte, GIF-Import, Bildschirmschoner, vollständige praktische Hardware-/HA-/MQTT-/Multi-Panel-Tests und Installationsprüfung auf frischem Debian/Raspberry Pi OS. Siehe [Projektübergabe und Backlog](docs/PROJEKTUEBERGABE.md).
