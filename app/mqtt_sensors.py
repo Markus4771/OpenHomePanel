@@ -6,6 +6,7 @@ import threading
 import time
 from pathlib import Path
 from app.sensors import SensorManager
+from app.mqtt_display import DisplayMQTT, clear_discovery
 
 LOG = logging.getLogger(__name__)
 CONFIG = Path.home() / ".config/openheatingcontrol"
@@ -13,7 +14,7 @@ ID = re.compile(r"[a-z0-9_]{1,64}")
 
 
 class SensorBridge:
-    def __init__(self, cfg, sensors):
+    def __init__(self, cfg, sensors, modules=None):
         import paho.mqtt.client as mqtt
         self.cfg = cfg
         self.device = cfg["device_id"]
@@ -40,6 +41,8 @@ class SensorBridge:
         self.client.will_set(self.base + "/status", "offline", qos=1, retain=True)
         self.client.on_connect = self.on_connect
         self.client.on_disconnect = self.on_disconnect
+        self.display = DisplayMQTT(self, modules) if modules and cfg.get('display_control', False) else None
+        self.client.on_message = self.on_message
 
     def discovery(self):
         for sensor in self.sensors:
@@ -76,9 +79,17 @@ class SensorBridge:
             LOG.warning("MQTT connection refused: %s", reason_code)
             return
         self.discovery()
+        if self.display is not None:
+            self.display.discovery()
+        else:
+            clear_discovery(self)
         client.subscribe("homeassistant/status", qos=1)
         client.publish(self.base + "/status", "online", qos=1, retain=True)
         self.connected.set()
+
+    def on_message(self, client, userdata, message):
+        if self.display is not None:
+            self.display.receive(message)
 
     def on_disconnect(self, client, userdata, flags, reason_code, properties):
         self.connected.clear()
@@ -121,7 +132,7 @@ class SensorBridge:
         self.client.loop_stop()
 
 
-def start_sensors():
+def start_sensors(modules=None):
     path = CONFIG / "mqtt.json"
     if not path.exists():
         return None
@@ -130,6 +141,6 @@ def start_sensors():
         return None
     sensors_path = CONFIG / "sensors.json"
     sensors = json.loads(sensors_path.read_text())["sensors"] if sensors_path.exists() else []
-    bridge = SensorBridge(cfg, sensors)
+    bridge = SensorBridge(cfg, sensors, modules)
     bridge.start()
     return bridge
