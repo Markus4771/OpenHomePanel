@@ -4,6 +4,8 @@ Modulares Smart-Home-Informations- und Bedienpanel für Raspberry Pi und Debian-
 
 ## Dokumentation
 
+- **[Entwicklung in einem neuen Chat fortsetzen](NEUER_CHAT.md)** – fertiger Startprompt zum Kopieren.
+
 - [Installationsanleitung](docs/INSTALLATION.md) – Raspberry Pi, Debian-VM, HTTPS, Updates und Fehlerbehebung.
 - [Benutzerhandbuch](docs/BENUTZERHANDBUCH.md) – Bedienung, Adminmenüs, Home Assistant, MQTT, Design und Animationen.
 - [Projektbeschreibung und Chat-Übergabe](docs/PROJEKTUEBERGABE.md) – Architektur, Entwicklungsstand, Backlog und Startprompt für einen neuen Chat.
