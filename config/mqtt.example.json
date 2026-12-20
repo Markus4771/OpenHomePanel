@@ -7,5 +7,6 @@
   "tls": true,
   "username": "",
   "password_file": "~/.config/openheatingcontrol/mqtt.password",
-  "display_control": false
+  "display_control": false,
+  "fleet": false
 }
