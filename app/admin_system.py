@@ -67,6 +67,7 @@ def diagnostics():
     disk = shutil.disk_usage(ROOT if ROOT.exists() else Path.home())
     result["disk_total_gib"] = round(disk.total/2**30, 2)
     result["disk_free_gib"] = round(disk.free/2**30, 2)
+    result["framebuffer_devices"] = sorted(str(p) for p in Path("/dev").glob("fb[0-9]*"))
     result["spi_devices"] = sorted(str(p) for p in Path("/dev").glob("spidev*"))
     result["i2c_devices"] = sorted(str(p) for p in Path("/dev").glob("i2c-*"))
     return result
