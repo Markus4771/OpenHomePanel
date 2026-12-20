@@ -2,24 +2,41 @@
 import time
 from statistics import median
 
+from app.hardware_profile import load, SIZES
+
 class ILI9341Display:
+    driver = "ili9341"
+
     def __init__(self):
         import RPi.GPIO as GPIO
         from luma.core.interface.serial import spi
-        from luma.lcd.device import ili9341
-        from app.display_test import GPIOAdapter
+        from luma.lcd import device
+        cfg = load()
         self.gpio = GPIO
+        self.cfg = cfg
         GPIO.setmode(GPIO.BCM)
-        serial = spi(gpio=GPIOAdapter(), port=0, device=0, gpio_DC=22,
-                     gpio_RST=17, bus_speed_hz=8000000)
-        self.device = ili9341(serial, width=320, height=240, rotate=0,
-                              gpio_LIGHT=18, active_low=True, gpio=GPIOAdapter())
+        class Adapter:
+            def __getattr__(self, name):
+                return getattr(GPIO, name)
+            def setup(self, channel, direction, *args, **kwargs):
+                if direction == GPIO.OUT and kwargs.get("initial") is None and not args:
+                    kwargs["initial"] = (GPIO.HIGH if cfg["active_low"] else GPIO.LOW) if channel == cfg["backlight"] else GPIO.HIGH if channel == cfg["reset"] else GPIO.LOW
+                return GPIO.setup(channel, direction, *args, **kwargs)
+        serial = spi(gpio=Adapter(), port=0, device=cfg["display_cs"],
+                     gpio_DC=cfg["dc"], gpio_RST=cfg["reset"],
+                     bus_speed_hz=cfg["display_speed"])
+        width, height = (cfg["width"], cfg["height"]) if cfg["width"] else SIZES[self.driver]
+        self.device = getattr(device, self.driver)(
+            serial, width=width, height=height, rotate=cfg["rotate"],
+            gpio_LIGHT=cfg["backlight"], active_low=cfg["active_low"], gpio=Adapter())
 
     def display(self, image):
-        self.device.display(image)
+        from PIL import ImageOps
+        self.device.display(ImageOps.pad(image, self.device.size, color="black"))
 
     def power(self, enabled):
-        self.gpio.output(18, self.gpio.LOW if enabled else self.gpio.HIGH)
+        level = bool(enabled) != self.cfg["active_low"]
+        self.gpio.output(self.cfg["backlight"], self.gpio.HIGH if level else self.gpio.LOW)
 
     def close(self):
         self.device.cleanup()
@@ -31,38 +48,42 @@ class XPT2046Touch:
         import spidev
         self.gpio = GPIO
         GPIO.setmode(GPIO.BCM)
-        GPIO.setup(27, GPIO.IN, pull_up_down=GPIO.PUD_UP)
+        self.cfg = load()
+        self.irq = self.cfg["touch_irq"]
+        GPIO.setup(self.irq, GPIO.IN, pull_up_down=GPIO.PUD_UP)
         self.bus = spidev.SpiDev()
         try:
-            self.bus.open(0, 1)
-            self.bus.max_speed_hz = 1000000
+            self.bus.open(0, self.cfg["touch_cs"])
+            self.bus.max_speed_hz = self.cfg["touch_speed"]
             self.bus.mode = 0
         except Exception:
             self.bus.close()
-            GPIO.cleanup(27)
+            GPIO.cleanup(self.irq)
             raise
 
     def pressed(self):
-        return self.gpio.input(27) == self.gpio.LOW
+        return self.gpio.input(self.irq) == self.gpio.LOW
 
     def close(self):
         self.bus.close()
-        self.gpio.cleanup(27)
+        self.gpio.cleanup(self.irq)
 
     def read(self, gesture=False):
-        return _press(self.bus, gesture)
+        return _press(self.bus, gesture, self.irq, self.cfg["affine"])
 
 
-def _press(bus, gesture=False):
+def _press(bus, gesture, irq, affine):
     import RPi.GPIO as GPIO
     from app.touch_test import read_adc
-    from app.touch_verify import map_touch
+    a,b,c,d,e,f = affine
+    def map_touch(rx, ry):
+        return max(0,min(319,round(a*rx+b*ry+c))), max(0,min(239,round(d*rx+e*ry+f)))
     # Collect short bursts immediately; accept ordinary short taps.
     values=[]
     start=time.monotonic()
     released=None
     while time.monotonic()-start<0.25:
-        if GPIO.input(27)==GPIO.LOW:
+        if GPIO.input(irq)==GPIO.LOW:
             released=None
             rx,ry=read_adc(bus,0xD0),read_adc(bus,0x90)
             if 0<rx<4095 and 0<ry<4095:
@@ -88,24 +109,6 @@ def _press(bus, gesture=False):
 
 class AlternateSPI(ILI9341Display):
     driver = "st7789"
-    size = (240, 240)
-
-    def __init__(self):
-        import RPi.GPIO as GPIO
-        from luma.core.interface.serial import spi
-        from luma.lcd import device
-        from app.display_test import GPIOAdapter
-        self.gpio = GPIO
-        GPIO.setmode(GPIO.BCM)
-        serial = spi(gpio=GPIOAdapter(), port=0, device=0, gpio_DC=22,
-                     gpio_RST=17, bus_speed_hz=8000000)
-        self.device = getattr(device, self.driver)(
-            serial, width=self.size[0], height=self.size[1], rotate=0,
-            gpio_LIGHT=18, active_low=True, gpio=GPIOAdapter())
-
-    def display(self, image):
-        from PIL import ImageOps
-        self.device.display(ImageOps.pad(image, self.device.size, color="black"))
 
 
 class ILI9488Display(AlternateSPI):
