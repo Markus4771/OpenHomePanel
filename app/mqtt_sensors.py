@@ -6,7 +6,7 @@ import threading
 import time
 from pathlib import Path
 from app.sensors import SensorManager
-from app import sensor_diagnostics
+from app import sensor_diagnostics, panel_fleet
 from app.mqtt_display import DisplayMQTT, clear_discovery
 
 LOG = logging.getLogger(__name__)
@@ -23,6 +23,8 @@ class SensorBridge:
             raise ValueError("Invalid MQTT device ID")
         self.base = "openhomepanel/" + self.device
         self.sensors = sensors
+        self.fleet = cfg.get("fleet", False)
+        self.fleet_due = 0.0
         for sensor in sensors:
             if not ID.fullmatch(sensor["id"]):
                 raise ValueError("Invalid sensor ID")
@@ -107,16 +109,23 @@ class SensorBridge:
         else:
             clear_discovery(self)
         client.subscribe("homeassistant/status", qos=1)
+        if self.fleet:
+            client.subscribe([("openhomepanel/+/fleet",1),("openhomepanel/+/status",1)])
+            self.fleet_due = 0.0
+        panel_fleet.connection(self.fleet, self.fleet)
         client.publish(self.base + "/status", "online", qos=1, retain=True)
         self.connected.set()
         sensor_diagnostics.mqtt("connected")
 
     def on_message(self, client, userdata, message):
+        if self.fleet:
+            panel_fleet.receive(message)
         if self.display is not None:
             self.display.receive(message)
 
     def on_disconnect(self, client, userdata, flags, reason_code, properties):
         self.connected.clear()
+        panel_fleet.connection(self.fleet, False)
         sensor_diagnostics.mqtt("disconnected", str(reason_code))
 
     def publish(self, config, value):
@@ -143,6 +152,12 @@ class SensorBridge:
         try:
             while not self.stop.is_set():
                 self.manager.poll()
+                if self.fleet and self.connected.is_set() and time.monotonic() >= self.fleet_due:
+                    self.fleet_due = time.monotonic()+panel_fleet.HEARTBEAT
+                    try:
+                        self.client.publish(self.base+"/fleet",panel_fleet.payload(self.cfg.get("name",self.device)),qos=1,retain=True)
+                    except Exception:
+                        LOG.exception("Fleet telemetry unavailable")
                 self.stop.wait(0.1)
         finally:
             self.manager.close()
@@ -167,6 +182,7 @@ def start_sensors(modules=None, brightness_supported=False):
     sensors = json.loads(sensors_path.read_text())["sensors"] if sensors_path.exists() else []
     sensor_diagnostics.configure(sensors)
     cfg = json.loads(path.read_text()) if path.exists() else {}
+    panel_fleet.connection(bool(cfg.get("fleet",False)),False)
     if not cfg.get("enabled", False):
         sensor_diagnostics.mqtt("disabled")
         if not any(s.get("enabled") for s in sensors):
