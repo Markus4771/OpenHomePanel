@@ -54,6 +54,11 @@ class SensorBridge:
             "sht31": [("temperature", "sensor", "temperature", "°C"),
                       ("humidity", "sensor", "humidity", "%")],
             "bh1750": [("", "sensor", "illuminance", "lx")],
+            "ds18b20": [("", "sensor", "temperature", "°C")],
+            "ld2410": [("", "binary_sensor", "occupancy", None)],
+            "bme280": [("temperature", "sensor", "temperature", "°C"),
+                       ("humidity", "sensor", "humidity", "%"),
+                       ("pressure", "sensor", "pressure", "hPa")],
         }[kind]
 
     def discovery(self):
@@ -69,7 +74,7 @@ class SensorBridge:
                     continue
                 label = sensor.get("name", name)
                 if channel:
-                    label += " " + {"temperature": "Temperatur", "humidity": "Luftfeuchtigkeit"}[channel]
+                    label += " " + {"temperature": "Temperatur", "humidity": "Luftfeuchtigkeit", "pressure": "Luftdruck"}[channel]
                 data = {
                     "name": label,
                     "unique_id": self.device + "_" + obj,
