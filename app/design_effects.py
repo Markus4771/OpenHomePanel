@@ -2,7 +2,7 @@
 import math
 import hashlib
 from datetime import datetime, date, timedelta
-from PIL import ImageDraw
+from PIL import Image, ImageDraw
 
 EFFECTS=("off","auto","snow","rabbit","leaves","stars","tree","santa","advent","fireworks","butterflies","rain","fish","fire","matrix","planets","hearts","balloons","sun","clouds","pumpkin","train")
 
@@ -79,6 +79,23 @@ def draw(image,theme,now=None):
     if effect=="off" or elapsed>=theme.get("effect_duration",10):
         return
     t=elapsed*theme.get("effect_speed",100)/100
+    render_frame(image,theme,effect,t)
+
+def render_frame(image,theme,effect,t):
+    # Clip decoration to two fixed safe areas, preserving the clock/card.
+    layer=Image.new("RGBA",(320,240))
+    _draw_motifs(layer,theme,effect,t)
+    scale=theme.get("effect_size",100)/100
+    for left,right in ((0,64),(256,320)):
+        tile=layer.crop((left,30,right,100))
+        if scale!=1:
+            w,h=tile.size
+            resized=tile.resize((round(w*scale),round(h*scale)),Image.Resampling.BILINEAR)
+            tile=Image.new("RGBA",(w,h))
+            tile.paste(resized,((w-resized.width)//2,(h-resized.height)//2))
+        image.paste(tile,(left,30),tile)
+
+def _draw_motifs(image,theme,effect,t):
     # Draw only in the clock's side margins, never over labels or controls.
     d=ImageDraw.Draw(image)
     n=2+theme["effect_intensity"]//10
