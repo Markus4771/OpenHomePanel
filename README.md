@@ -5,11 +5,11 @@ Modulares Smart-Home-Bedienpanel für Raspberry Pi Zero 2 WH und AZ-Touch (320 �
 ## Aktueller Entwicklungsstand (V0.3.0 in Entwicklung)
 
 - Display, Touch-Kalibrierung, Hintergrundbeleuchtung und Systemdienst.
-- Neue Infostartseite mit Uhr, Datum, Wetter-, Müllabfuhr- und Hausmodus-Platzhaltern.
-- Navigation zur bestehenden simulierten Heizungsoberfläche.
-- Lokale Sollwertspeicherung und bisheriges Wochenprogramm bleiben während des Umbaus erhalten.
+- Rotierende Infostartseite mit Uhr, Datum und sechs Informationsmodulen.
+- Antippen öffnet Moduldetails; Pfeile und Wischgesten wechseln das Modul.
+- Keine lokale Sollwertregelung, kein aktives lokales Wochenprogramm und keine simulierten Heizwerte im Panel.
 
-Die neue Startseite ist noch nicht am Raspberry Pi abgenommen. Es gibt noch keine aktive Home-Assistant-Anbindung oder echte Heizungsansteuerung.
+Der aktuelle Umbau und die Wischgesten müssen noch am Raspberry Pi getestet werden. Es gibt noch keine aktive Home-Assistant-Anbindung oder echte Heizungsansteuerung.
 
 ## Installation und Aktualisierung
 
