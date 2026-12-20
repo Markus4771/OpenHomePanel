@@ -74,6 +74,33 @@ function effectsFrame(){
   if(data.effect==="leaves"){ctx.fillStyle=["#b66c36","#e9ac52","#c47f43"][i%3];ctx.beginPath();ctx.ellipse(x,y,4,2,elapsed+i,0,Math.PI*2);ctx.fill()}
   if(data.effect==="stars"){const r=1+(1+Math.sin(elapsed*3+i))*1.5;ctx.strokeStyle=t.accent;ctx.beginPath();ctx.moveTo(x-r,y);ctx.lineTo(x+r,y);ctx.moveTo(x,y-r);ctx.lineTo(x,y+r);ctx.stroke()}
  }
+ if(!["snow","leaves","stars","rabbit"].includes(data.effect)){
+  for(const x of [32,288]){
+   const y=52,a=elapsed*2;
+   function oval(dx,dy,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x+dx,y+dy,rx,ry,0,0,Math.PI*2);ctx.fill()}
+   function line(x1,y1,x2,y2,c,w=2){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x+x1,y+y1);ctx.lineTo(x+x2,y+y2);ctx.stroke()}
+   function poly(points,c){ctx.fillStyle=c;ctx.beginPath();points.forEach(([dx,dy],i)=>i?ctx.lineTo(x+dx,y+dy):ctx.moveTo(x+dx,y+dy));ctx.closePath();ctx.fill()}
+   function rect(dx,dy,w,h,c){ctx.fillStyle=c;ctx.fillRect(x+dx,y+dy,w,h)}
+   switch(data.effect){
+   case "tree":rect(-3,13,6,9,"#986b43");for(let j=0;j<3;j++)poly([[0,-23+j*12],[-9-j*5,-3+j*12],[9+j*5,-3+j*12]],"#328b54");for(let j=0;j<5;j++)oval((-1)**j*(3+j*2),-8+j*4,2,2,["#ffd36a","#f06a66","#a0dfff"][(j+Math.floor(elapsed*2))%3]);break;
+   case "advent":oval(0,14,24,7,"#367b45");for(let j=0;j<4;j++){rect(-18+j*10,-7,6,19,"#bc4252");oval(-15+j*10,-11,2,5+Math.sin(a+j)*2,"#ffcc58")}break;
+   case "santa":{const dx=Math.sin(a)*8;oval(dx,10,12,11,"#cf3e43");oval(dx,-5,9,9,"#f3c9a5");poly([[dx-11,-11],[dx+11,-11],[dx-4,-25]],"#cf3e43");rect(dx-11,-13,22,4,"#ffffff");oval(dx,2,8,7,"#ffffff");break}
+   case "fireworks":{const r=5+(elapsed%2)*10;for(let j=0;j<10;j++){const q=j*Math.PI/5;line(Math.cos(q)*r*.4,Math.sin(q)*r*.4,Math.cos(q)*r,Math.sin(q)*r,["#ffc95c","#91d5ff","#ef8cb7"][j%3])}break}
+   case "butterflies":{const dx=Math.sin(a)*12,dy=Math.cos(a)*12,w=3+Math.abs(Math.sin(elapsed*7))*7;oval(dx-w/2-1,dy,w/2,7,"#d98bbf");oval(dx+w/2+1,dy,w/2,7,"#f2bc62");line(dx,dy-6,dx,dy+7,t.text);break}
+   case "rain":for(let j=0;j<n;j++){const dx=-19+j*13%38,dy=-24+(j*11+elapsed*30)%48;line(dx,dy,dx-3,dy+6,"#73b9ed")}break;
+   case "fish":{const dx=Math.sin(a)*11,dy=Math.cos(a)*8;oval(dx,dy,10,6,"#eab45c");poly([[dx-8,dy],[dx-18,dy-7],[dx-18,dy+7]],"#eab45c");oval(dx+5,dy-2,1,1,"#19232c");for(let j=0;j<3;j++){ctx.strokeStyle="#99d5e5";ctx.beginPath();ctx.arc(x+17,y+20-(elapsed*12+j*17)%47,2,0,Math.PI*2);ctx.stroke()}break}
+   case "fire":for(let j=0;j<3;j++){const dx=-11+j*11,h=15+(1+Math.sin(a*3+j))*9;poly([[dx-7,19],[dx-5,3],[dx,19-h],[dx+6,5],[dx+7,19]],["#e76a32","#ffb44d","#ffd968"][j])}line(-18,22,18,22,"#926145",4);break;
+   case "matrix":ctx.font="10px monospace";ctx.fillStyle="#4bc783";for(let j=0;j<5;j++)for(let k=0;k<3;k++)ctx.fillText(String((j+k+Math.floor(elapsed*3))%2),x-22+j*9,y-24+(j*7+k*13+elapsed*15)%48);break;
+   case "planets":ctx.strokeStyle=t.muted;ctx.beginPath();ctx.ellipse(x,y,19,14,0,0,Math.PI*2);ctx.stroke();oval(0,0,7,7,"#f4bf66");oval(Math.cos(a)*19,Math.sin(a)*14,4,4,"#82b8e3");break;
+   case "hearts":for(let j=0;j<3;j++){const dx=-13+j*13,dy=18-(elapsed*9+j*17)%42;oval(dx-3,dy-2,3,4,"#e87798");oval(dx+3,dy-2,3,4,"#e87798");poly([[dx-6,dy],[dx+6,dy],[dx,dy+8]],"#e87798")}break;
+   case "balloons":for(let j=0;j<3;j++){const dx=-13+j*13,dy=12-(elapsed*7+j*14)%36;oval(dx,dy,5,7,["#e4779d","#83c6ed","#e9c66c"][j]);line(dx,dy+5,dx-2,dy+13,t.muted,1)}break;
+   case "sun":oval(0,0,10,10,"#f4c759");for(let j=0;j<8;j++){const q=j*Math.PI/4+elapsed*.3;line(Math.cos(q)*13,Math.sin(q)*13,Math.cos(q)*19,Math.sin(q)*19,"#f4c759")}break;
+   case "clouds":{const dx=Math.sin(a*.5)*8;oval(dx-10,0,9,9,t.muted);oval(dx,-5,13,13,t.muted);oval(dx+10,1,8,8,t.muted);break}
+   case "pumpkin":oval(0,0,19,15,"#e58a32");rect(-3,-20,6,8,"#628c47");for(const dx of [-8,8])poly([[dx-4,-5],[dx+4,-5],[dx,-11]],"#553624");ctx.strokeStyle="#553624";ctx.beginPath();ctx.ellipse(x,y+3,11,6,0,0,Math.PI);ctx.stroke();break;
+   case "train":{const dx=-12+Math.floor(elapsed*8)%24;line(-25,17,25,17,t.muted);rect(dx-11,-3,22,13,"#418ca6");rect(dx-9,-12,10,13,"#418ca6");rect(dx+5,-8,4,6,"#b66c36");oval(dx-7,11,4,4,"#bd8c57");oval(dx+7,11,4,4,"#bd8c57");break}
+   }
+  }
+ }
  if(data.effect==="rabbit"){
   const x=(elapsed<5?0:258)+18+(elapsed%5)*6,y=75-Math.abs(Math.sin(elapsed*4))*12;
   function oval(dx,dy,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x+dx,y+dy,rx,ry,0,0,Math.PI*2);ctx.fill()}
