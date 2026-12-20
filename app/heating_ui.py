@@ -11,6 +11,7 @@ from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
 from app import __version__
 from app.panel_hardware import open_display, open_touch
+from app.panel_core import PanelCore
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 @lru_cache(maxsize=16)
@@ -20,15 +21,6 @@ def font(size):
     except OSError:
         return ImageFont.load_default(size=size)
 
-MODULES = (
-    ("Wetter", "Keine Wetterdaten"),
-    ("Müllabfuhr", "Keine Termine"),
-    ("Hausmodus", "Nicht verbunden"),
-    ("Fußbodenheizung", "Nicht verbunden"),
-    ("Energie", "Keine Daten"),
-    ("Fenster / Alarm", "Keine Daten"),
-)
-MODULE_SECONDS = 10
 DETAIL_SECONDS = 30
 module_index = 0
 
@@ -82,14 +74,23 @@ def save_timeout(timeout):
     finally:
         os.close(fd)
 
-def draw_screen(display, settings="home", timeout=60):
+def draw_screen(display, core, settings="home", timeout=60):
+    online, cards = core.snapshot()
     image = Image.new("RGB", (320,240), "#101820")
     d = ImageDraw.Draw(image)
     def label(x,y,s,size=16,color="white"):
+        s=str(s)
+        width=min(304, 2*min(x,320-x)-8)
+        while size>10 and d.textlength(s,font=font(size))>width:
+            size-=1
+        while len(s)>1 and d.textlength(s,font=font(size))>width:
+            s=s[:-2]+"…"
+            if len(s)<=2:
+                break
         d.text((x,y),s,font=font(size),fill=color,anchor="mm")
     quality, address, uptime = system_info()
-    label(90,13,"OpenHeatingControl",13)
-    label(235,13,"HA: offline" if settings == "home" else datetime.now().strftime("%H:%M"),12)
+    label(90,13,"OpenHomePanel",13)
+    label(235,13,"HA: online" if online else "HA: offline",12,"#7ce4a2" if online else "#ffb45c")
     bars = 0 if quality is None or address == "-" else max(1,min(4,int((quality+17.5)//17.5)))
     for i in range(4):
         h=4+i*4
@@ -98,24 +99,24 @@ def draw_screen(display, settings="home", timeout=60):
     if settings == "home":
         label(160,55,datetime.now().strftime("%H:%M"),36)
         label(160,85,datetime.now().strftime("%d.%m.%Y"),15,"#aabaca")
-        title,value=MODULES[module_index]
+        card=cards[module_index]
+        title,value=card["title"],card["value"]
         d.rounded_rectangle((8,101,312,190),radius=8,fill="#294252")
         label(160,122,title,20)
         label(160,154,value,21)
         label(160,178,"Antippen für Details",12,"#aabaca")
-        for i in range(len(MODULES)):
-            x=125+i*14
-            d.ellipse((x,196,x+7,203),fill="#7ce4a2" if i==module_index else "#405261")
+        label(160,199,f"{module_index+1} / {len(cards)}",10,"#aabaca")
         for x,w,txt in [(8,66,"<"),(82,156,"System"),(246,66,">")]:
             d.rounded_rectangle((x,208,x+w,236),radius=5,fill="#294252")
             label(x+w//2,222,txt,15)
         display.display(image)
         return
     if settings == "module":
-        title,value=MODULES[module_index]
+        card=cards[module_index]
+        title,value=card["title"],card["value"]
         label(160,52,title,22)
         label(160,105,value,19)
-        label(160,142,"Home Assistant noch nicht verbunden",13,"#aabaca")
+        label(160,142,card["entity"] or "Keine Entität zugewiesen",13,"#aabaca")
         d.rounded_rectangle((8,195,312,236),radius=6,fill="#294252")
         label(160,215,"Zurück",18)
         display.display(image)
@@ -134,6 +135,7 @@ def draw_screen(display, settings="home", timeout=60):
         return
 def main():
     global module_index
+    core=PanelCore()
     display=None
     touch=None
     settings="home"
@@ -141,13 +143,14 @@ def main():
     asleep=False
     last_activity=time.monotonic()
     last_refresh=0
-    next_module=time.monotonic()+MODULE_SECONDS
+    next_module=time.monotonic()+core.rotate_seconds
     try:
+        core.start()
         hardware_path=STATE.parent / "hardware.json"
         hardware=json.loads(hardware_path.read_text()) if hardware_path.exists() else {}
         display=open_display(hardware.get("display", "ili9341"))
         touch=open_touch(hardware.get("touch", "xpt2046"))
-        draw_screen(display,settings,timeout)
+        draw_screen(display,core,settings,timeout)
         print("Panel ready. No local heating control.",flush=True)
         while True:
             now=time.monotonic()
@@ -160,25 +163,25 @@ def main():
                     time.sleep(0.08)
                     last_activity=time.monotonic()
                     last_refresh=0
-                    next_module=time.monotonic()+MODULE_SECONDS
-                    draw_screen(display,settings,timeout)
+                    next_module=time.monotonic()+core.rotate_seconds
+                    draw_screen(display,core,settings,timeout)
                 else:
                     time.sleep(0.03)
                 continue
             if settings == "home" and now>=next_module:
-                module_index=(module_index+1)%len(MODULES)
-                next_module=now+MODULE_SECONDS
+                module_index=(module_index+1)%len(core.modules)
+                next_module=now+core.rotate_seconds
                 last_refresh=0
             elif settings == "module" and now-last_activity>=DETAIL_SECONDS:
                 settings="home"
-                next_module=now+MODULE_SECONDS
+                next_module=now+core.rotate_seconds
                 last_refresh=0
             if timeout and now-last_activity>=timeout:
                 display.power(False)
                 asleep=True
                 continue
-            if now-last_refresh>=10:
-                draw_screen(display,settings,timeout)
+            if now-last_refresh>=2:
+                draw_screen(display,core,settings,timeout)
                 last_refresh=now
             if not touch.pressed():
                 time.sleep(0.03)
@@ -191,35 +194,35 @@ def main():
             old_timeout=timeout
             if settings == "home":
                 if y==-1 and x in (-1,-2):
-                    module_index=(module_index+(1 if x==-1 else -1))%len(MODULES)
+                    module_index=(module_index+(1 if x==-1 else -1))%len(core.modules)
                 elif 208<=y<=236:
                     if 8<=x<=74:
-                        module_index=(module_index-1)%len(MODULES)
+                        module_index=(module_index-1)%len(core.modules)
                     elif 246<=x<=312:
-                        module_index=(module_index+1)%len(MODULES)
+                        module_index=(module_index+1)%len(core.modules)
                     elif 82<=x<=238:
                         settings=True
                 elif 8<=x<=312 and 101<=y<=190:
                     settings="module"
-                next_module=time.monotonic()+MODULE_SECONDS
-                draw_screen(display,settings,timeout)
+                next_module=time.monotonic()+core.rotate_seconds
+                draw_screen(display,core,settings,timeout)
             elif settings == "module":
                 if 8<=x<=312 and 195<=y<=236:
                     settings="home"
-                    next_module=time.monotonic()+MODULE_SECONDS
-                    draw_screen(display,settings,timeout)
+                    next_module=time.monotonic()+core.rotate_seconds
+                    draw_screen(display,core,settings,timeout)
             elif settings is True:
                 if 12<=x<=308 and 122<=y<=182:
                     timeout=TIMEOUTS[(TIMEOUTS.index(timeout)+1)%len(TIMEOUTS)]
                 elif 12<=x<=308 and 190<=y<=232:
                     settings="home"
-                    next_module=time.monotonic()+MODULE_SECONDS
+                    next_module=time.monotonic()+core.rotate_seconds
                 if timeout!=old_timeout:
                     try:
                         save_timeout(timeout)
                     except OSError as exc:
                         print(f"Cannot save display timeout: {exc}",flush=True)
-                draw_screen(display,settings,timeout)
+                draw_screen(display,core,settings,timeout)
             while touch.pressed():
                 time.sleep(0.02)
             time.sleep(0.04)
@@ -227,6 +230,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        core.close()
         try:
             if touch is not None:
                 touch.close()
