@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "device_id": "openhomepanel_heizung",
+  "name": "OpenHomePanel Heizung",
+  "host": "",
+  "port": 8883,
+  "tls": true,
+  "username": "",
+  "password_file": "~/.config/openheatingcontrol/mqtt.password"
+}
