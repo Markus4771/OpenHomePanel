@@ -1,5 +1,5 @@
 [Unit]
-Description=OpenHeatingControl simulation touchscreen
+Description=OpenHomePanel touchscreen and web services
 After=local-fs.target
 StartLimitIntervalSec=60
 StartLimitBurst=5
@@ -10,6 +10,7 @@ User=@USER@
 WorkingDirectory=@PROJECT@
 ExecStart=@PROJECT@/.venv/bin/python -u -m app.heating_ui
 Restart=on-failure
+RestartForceExitStatus=SIGTERM
 RestartSec=3
 KillSignal=SIGINT
 TimeoutStopSec=10
