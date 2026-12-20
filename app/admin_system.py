@@ -7,6 +7,7 @@ import platform
 from pathlib import Path
 from app.panel_hardware import DISPLAY_DRIVERS, TOUCH_DRIVERS
 from app.panel_core import CONFIG
+from app.hardware_profile import validate, DEFAULT
 
 ROOT = CONFIG.parent
 TIMEOUTS = (0, 15, 30, 60, 120, 300)
@@ -20,7 +21,7 @@ def read_json(name, default):
 def settings():
     hardware = read_json("hardware.json", {})
     state = read_json("state.json", {})
-    return {"display": hardware.get("display", "ili9341"),
+    return {"profile": validate(hardware), "display": hardware.get("display", "ili9341"),
             "touch": hardware.get("touch", "xpt2046"),
             "display_timeout": state.get("display_timeout", 60),
             "displays": list(DISPLAY_DRIVERS) + ["none"],
@@ -36,7 +37,9 @@ def save(data, atomic_write):
     if type(timeout) is not int or timeout not in TIMEOUTS:
         raise ValueError("Unsupported timeout")
     hardware = read_json("hardware.json", {})
-    hardware.update(display=display, touch=touch)
+    hardware.update(data.get('profile', {}), display=display, touch=touch)
+    sensors = read_json('sensors.json', {'sensors': []})['sensors']
+    hardware = validate(hardware, sensors)
     state = read_json("state.json", {})
     state["display_timeout"] = timeout
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
