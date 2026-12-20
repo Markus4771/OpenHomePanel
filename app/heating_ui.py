@@ -179,7 +179,7 @@ def main():
     rotation=True
     last_activity=time.monotonic()
     last_refresh=0
-    next_module=time.monotonic()+core.rotate_seconds
+    next_module=time.monotonic()+core.duration(module_index)
     try:
         core.start()
         try:
@@ -232,7 +232,7 @@ def main():
                 asleep=False
                 last_activity=now
                 last_refresh=0
-                next_module=now+core.rotate_seconds
+                next_module=now+core.duration(module_index)
                 if active:
                     time.sleep(0.03)
                     continue
@@ -248,7 +248,7 @@ def main():
                         display.set_brightness(value)
                     elif key == "rotation":
                         rotation=value
-                        next_module=now+core.rotate_seconds
+                        next_module=now+core.duration(module_index)
                     elif key == "timeout":
                         timeout=value
                         last_activity=now
@@ -259,7 +259,7 @@ def main():
                     elif key == "module":
                         module_index=value
                         settings="home"
-                        next_module=now+core.rotate_seconds
+                        next_module=now+core.duration(module_index)
                         last_refresh=0
                 remote.publish(not asleep,rotation,timeout,module_index,getattr(display, 'brightness', None))
             if asleep:
@@ -272,18 +272,18 @@ def main():
                     time.sleep(0.08)
                     last_activity=time.monotonic()
                     last_refresh=0
-                    next_module=time.monotonic()+core.rotate_seconds
+                    next_module=time.monotonic()+core.duration(module_index)
                     draw_screen(display,core,settings,timeout)
                 else:
                     time.sleep(0.03)
                 continue
             if settings == "home" and rotation and now>=next_module:
                 module_index=(module_index+1)%len(core.modules)
-                next_module=now+core.rotate_seconds
+                next_module=now+core.duration(module_index)
                 last_refresh=0
             elif settings == "module" and now-last_activity>=DETAIL_SECONDS:
                 settings="home"
-                next_module=now+core.rotate_seconds
+                next_module=now+core.duration(module_index)
                 last_refresh=0
             if timeout and now-last_activity>=timeout:
                 display.power(False)
@@ -314,12 +314,12 @@ def main():
                 elif 8<=x<=312 and 101<=y<=190:
                     settings="module"
                     control_index=0
-                next_module=time.monotonic()+core.rotate_seconds
+                next_module=time.monotonic()+core.duration(module_index)
                 draw_screen(display,core,settings,timeout)
             elif settings == "module":
                 if 8<=x<=312 and 195<=y<=236:
                     settings="home"
-                    next_module=time.monotonic()+core.rotate_seconds
+                    next_module=time.monotonic()+core.duration(module_index)
                 elif 125<=y<=169:
                     _, cards=core.snapshot()
                     card=cards[module_index]
@@ -338,7 +338,7 @@ def main():
                     timeout=TIMEOUTS[(TIMEOUTS.index(timeout)+1)%len(TIMEOUTS)]
                 elif 12<=x<=308 and 190<=y<=232:
                     settings="home"
-                    next_module=time.monotonic()+core.rotate_seconds
+                    next_module=time.monotonic()+core.duration(module_index)
                 if timeout!=old_timeout:
                     try:
                         save_timeout(timeout)
