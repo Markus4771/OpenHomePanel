@@ -213,7 +213,7 @@ def start_admin():
                 return
             if self.headers.get("Origin") not in origins or self.headers.get("X-Admin-Token") != csrf:
                 return self.reply(403, {"error": "Request rejected"})
-            if self.path not in ("/api/test", "/api/save", "/api/mqtt/test", "/api/mqtt/save", "/api/sensors/save", "/api/hardware/save", "/api/maintenance/restart", "/api/maintenance/update", "/api/backups/create", "/api/backups/restore", "/api/calibration/start", "/api/calibration/cancel", "/api/calibration/save", "/api/profiles/load", "/api/profiles/save", "/api/profiles/delete", "/api/fleet/send", "/api/fleet/resolve"):
+            if self.path not in ("/api/test", "/api/save", "/api/mqtt/test", "/api/mqtt/save", "/api/sensors/save", "/api/hardware/save", "/api/maintenance/restart", "/api/maintenance/update", "/api/backups/create", "/api/backups/restore", "/api/calibration/start", "/api/calibration/cancel", "/api/calibration/save", "/api/profiles/load", "/api/profiles/save", "/api/profiles/delete", "/api/fleet/send", "/api/fleet/resolve", "/api/fleet/update/send", "/api/fleet/update/resolve"):
                 return self.reply(404, {"error": "Not found"})
             try:
                 size = int(self.headers.get("Content-Length", "0"))
@@ -223,6 +223,26 @@ def start_admin():
                 with lock:
                     if self.path in ("/api/test", "/api/save"):
                         result = process(data, self.path == "/api/save")
+                    elif self.path == "/api/fleet/update/send":
+                        if data.get("confirm") is not True:
+                            raise ValueError("Confirmation required")
+                        available = admin_maintenance.versions(True)["available"]
+                        if available != data.get("revision"):
+                            raise ValueError("GitHub-Stand hat sich geändert")
+                        result = fleet_config.send(data.get("target"),available,kind="update")
+                    elif self.path == "/api/fleet/update/resolve":
+                        if type(data.get("approve")) is not bool:
+                            raise ValueError("Confirmation required")
+                        def apply_update(cfg):
+                            if touch_calibration.status()["state"] in ("requested","running"):
+                                raise ValueError("Kalibrierung läuft")
+                            if admin_maintenance.versions(True)["available"] != cfg["revision"]:
+                                raise ValueError("GitHub-Stand hat sich geändert")
+                            if admin_maintenance.RUNNING_COMMIT == cfg["revision"]:
+                                raise ValueError("Bereits aktuell")
+                            admin_backup.create(atomic_write)
+                            admin_update.start(cfg["revision"])
+                        result = fleet_config.resolve(data.get("id"),data["approve"],apply_update,kind="update")
                     elif self.path == "/api/fleet/send":
                         if data.get("confirm") is not True:
                             raise ValueError("Confirmation required")
