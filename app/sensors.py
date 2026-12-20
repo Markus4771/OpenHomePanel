@@ -5,6 +5,7 @@ import math
 import re
 from pathlib import Path
 import time
+from app.hardware_profile import reserved
 
 LOG = logging.getLogger(__name__)
 # BCM pins reserved by the display, touch, SPI and I2C buses.
@@ -14,7 +15,7 @@ RESERVED = {0, 1, 2, 3, 7, 8, 9, 10, 11, 17, 18, 22, 27}
 class Motion:
     def __init__(self, config):
         self.pin = int(config["pin"])
-        if self.pin not in range(2, 28) or self.pin in RESERVED:
+        if self.pin not in range(2, 28) or self.pin in reserved():
             raise ValueError("Invalid or reserved BCM pin")
         self.gpio = importlib.import_module("RPi.GPIO")
         self.gpio.setmode(self.gpio.BCM)
@@ -50,7 +51,7 @@ class FloorTemperature:
 class ReedContact(Motion):
     def __init__(self, config):
         self.pin = int(config["pin"])
-        if self.pin in RESERVED or not 2 <= self.pin <= 27:
+        if self.pin in reserved() or not 2 <= self.pin <= 27:
             raise ValueError("Invalid GPIO")
         self.gpio = importlib.import_module("RPi.GPIO")
         self.gpio.setmode(self.gpio.BCM)
@@ -177,6 +178,7 @@ class SensorManager:
         self.publish = publish
         self.entries = []
         ids, pins = set(), set()
+        blocked = reserved(configs)
         for config in configs:
             if not config.get("enabled", False):
                 continue
@@ -189,7 +191,7 @@ class SensorManager:
                 raise ValueError("Invalid sampling interval")
             if kind in ("motion", "reed", "ld2410"):
                 pin = int(config["pin"])
-                if pin in pins or pin in RESERVED or pin not in range(2, 28):
+                if pin in pins or pin in blocked or pin not in range(2, 28):
                     raise ValueError("GPIO conflict")
                 pins.add(pin)
             ids.add(name)
