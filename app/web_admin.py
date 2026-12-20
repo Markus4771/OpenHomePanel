@@ -1,0 +1,178 @@
+"""Administration over localhost or an encrypted SSH tunnel."""
+import base64
+import hmac
+import json
+import logging
+import os
+import secrets
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+from app.panel_core import CONFIG, DEFAULTS, ENTITY, PanelCore
+
+LOG = logging.getLogger(__name__)
+PAGE = Path(__file__).with_name("web_admin.html")
+PORT = 8766
+PASSWORD = CONFIG.parent / "admin.password"
+
+
+def atomic_write(path, text):
+    fd, name = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def read_config():
+    return json.loads(CONFIG.read_text()) if CONFIG.exists() else {"modules": DEFAULTS}
+
+
+def candidate(data):
+    old = read_config()
+    cfg = dict(old)
+    for key in ("ha_url", "allow_insecure_http", "poll_seconds", "rotate_seconds", "modules"):
+        if key in data:
+            cfg[key] = data[key]
+    if not isinstance(cfg.get("ha_url", ""), str):
+        raise ValueError("Invalid URL")
+    for key, low in (("poll_seconds", 5), ("rotate_seconds", 3)):
+        val = cfg.get(key, 10)
+        if type(val) is not int or not low <= val <= 300:
+            raise ValueError("Invalid interval")
+    modules = cfg.get("modules", [])
+    if not isinstance(modules, list) or len(modules) > 100:
+        raise ValueError("Invalid modules")
+    for m in modules:
+        if not isinstance(m, dict) or not isinstance(m.get("title"), str) or not m["title"].strip():
+            raise ValueError("Invalid title")
+        entity = m.get("entity", "")
+        if not isinstance(entity, str) or (entity and not ENTITY.fullmatch(entity)):
+            raise ValueError("Invalid entity")
+        for key in ("control", "enabled"):
+            if key in m and type(m[key]) is not bool:
+                raise ValueError("Invalid module flag")
+        for key in ("attribute", "unit"):
+            if key in m and not isinstance(m[key], str):
+                raise ValueError("Invalid module attribute")
+    token = data.get("token", "")
+    if not isinstance(token, str) or len(token) > 8192:
+        raise ValueError("Invalid token")
+    if cfg.get("ha_url") and not token and cfg.get("ha_url") != old.get("ha_url"):
+        raise ValueError("New URL requires new token")
+    return cfg, token.strip()
+
+
+def process(data, save=False):
+    cfg, token = candidate(data)
+    CONFIG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    new_token = None
+    try:
+        if token:
+            new_token = CONFIG.parent / ("ha-token-" + secrets.token_hex(12))
+            atomic_write(new_token, token + "\n")
+            cfg["ha_token_file"] = str(new_token)
+        with tempfile.TemporaryDirectory(dir=CONFIG.parent) as tmp:
+            path = Path(tmp) / "panel.json"
+            atomic_write(path, json.dumps(cfg))
+            core = PanelCore(path)
+            if save:
+                atomic_write(CONFIG, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+                new_token = None
+                return {"saved": True, "restart_required": True}
+            if not core.url:
+                raise ValueError("Configure HA URL")
+            states = core._get("/api/states")
+            return {"entities": [{"id": s["entity_id"], "name": s.get("attributes", {}).get("friendly_name", s["entity_id"])} for s in states]}
+    finally:
+        if new_token is not None:
+            new_token.unlink(missing_ok=True)
+
+
+def start_admin():
+    if not PASSWORD.exists():
+        return None
+    if PASSWORD.stat().st_mode & 0o077:
+        raise ValueError("Admin password file must have mode 600")
+    password = PASSWORD.read_text().strip()
+    if len(password) < 16:
+        raise ValueError("Admin password must contain at least 16 characters")
+    expected = ("Basic " + base64.b64encode(("admin:" + password).encode()).decode()).encode()
+    csrf = secrets.token_urlsafe(32)
+    lock = threading.Lock()
+    hosts = (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+    origins = tuple("http://" + host for host in hosts)
+
+    class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(8)
+
+        def log_message(self, fmt, *args):
+            pass
+
+        def reply(self, status, data, html=False):
+            body = data if html else json.dumps(data, ensure_ascii=False).encode()
+            self.send_response(status)
+            if status == 401:
+                self.send_header("WWW-Authenticate", 'Basic realm="OpenHomePanel Admin"')
+            self.send_header("Content-Type", ("text/html" if html else "application/json") + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def authorized(self):
+            if self.headers.get("Host") not in hosts:
+                self.reply(403, {"error": "Host rejected"})
+                return False
+            if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), expected):
+                self.reply(401, {"error": "Authentication required"})
+                return False
+            return True
+
+        def do_GET(self):
+            if not self.authorized():
+                return
+            path = urlsplit(self.path).path
+            if path in ("/", "/admin"):
+                return self.reply(200, PAGE.read_bytes(), True)
+            if path == "/api/config":
+                with lock:
+                    cfg = read_config()
+                    public = {key: cfg[key] for key in ("ha_url", "allow_insecure_http", "poll_seconds", "rotate_seconds", "modules") if key in cfg}
+                return self.reply(200, {"config": public, "csrf": csrf})
+            self.reply(404, {"error": "Not found"})
+
+        def do_POST(self):
+            if not self.authorized():
+                return
+            if self.headers.get("Origin") not in origins or self.headers.get("X-Admin-Token") != csrf:
+                return self.reply(403, {"error": "Request rejected"})
+            if self.path not in ("/api/test", "/api/save"):
+                return self.reply(404, {"error": "Not found"})
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 65536 or self.headers.get_content_type() != "application/json":
+                    raise ValueError("Invalid body")
+                data = json.loads(self.rfile.read(size))
+                with lock:
+                    result = process(data, self.path == "/api/save")
+                self.reply(200, result)
+            except Exception as exc:
+                LOG.warning("Admin request failed (%s)", type(exc).__name__)
+                self.reply(400, {"error": "Konfiguration oder Verbindung ungültig (" + type(exc).__name__ + ")"})
+
+    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
