@@ -17,7 +17,7 @@ from app.web_display import start_web, stop_web
 from app.web_admin import start_admin
 from app.watchdog import heartbeat
 from app.admin_maintenance import mark_ready
-from app import touch_calibration
+from app import touch_calibration, sensor_diagnostics
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 @lru_cache(maxsize=16)
@@ -208,6 +208,7 @@ def main():
             sensors=start_sensors(core.modules if display is not None else None,
                                   getattr(display, 'pwm', None) is not None)
         except Exception as exc:
+            sensor_diagnostics.mqtt("error", type(exc).__name__)
             print(f"Sensor bridge unavailable: {type(exc).__name__}",flush=True)
         if display is None:
             mark_ready()
