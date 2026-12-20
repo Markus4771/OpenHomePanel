@@ -8,5 +8,7 @@
   "username": "",
   "password_file": "~/.config/openheatingcontrol/mqtt.password",
   "display_control": false,
-  "fleet": false
+  "fleet": false,
+  "fleet_send": false,
+  "fleet_receive": false
 }
