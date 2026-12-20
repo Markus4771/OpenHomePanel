@@ -8,7 +8,7 @@ SIZES = {"ili9341": (320,240), "st7789": (240,240), "ili9488": (480,320)}
 DEFAULT_AFFINE = [0.00471605076, -0.0921927294, 341.557185,
                   -0.0741633797, 0.00377417618, 269.101269]
 DEFAULT = {"display":"ili9341", "touch":"xpt2046", "dc":22, "reset":17,
-           "backlight":18, "active_low":True, "display_cs":0, "display_speed":8000000,
+           "backlight":18, "active_low":True, "pwm_enabled":False, "pwm_hz":200, "brightness":100, "display_cs":0, "display_speed":8000000,
            "rotate":0, "width":0, "height":0, "touch_cs":1, "touch_irq":27,
            "touch_speed":1000000, "affine":DEFAULT_AFFINE}
 BUS_PINS = {0,1,2,3,7,8,9,10,11}
@@ -29,6 +29,14 @@ def validate(data, sensors=()):
                        ("width",0,480),("height",0,480),("rotate",0,3)):
         if type(cfg[k]) is not int or not low <= cfg[k] <= high:
             raise ValueError("Invalid setting: " + k)
+    if type(cfg["pwm_enabled"]) is not bool:
+        raise ValueError("Invalid PWM flag")
+    if type(cfg["pwm_hz"]) is not int or not 100 <= cfg["pwm_hz"] <= 1000:
+        raise ValueError("Invalid PWM frequency")
+    if type(cfg["brightness"]) is not int or not 1 <= cfg["brightness"] <= 100:
+        raise ValueError("Invalid brightness")
+    if cfg["pwm_enabled"] and cfg["display"] not in SIZES:
+        raise ValueError("PWM requires SPI display")
     if type(cfg["active_low"]) is not bool:
         raise ValueError("Invalid backlight polarity")
     if bool(cfg["width"]) != bool(cfg["height"]):
