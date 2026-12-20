@@ -18,6 +18,8 @@ Home Assistant bleibt die zentrale Instanz für Automatisierungen und Heizungsre
 
 Änderungen sollen bei vorhandenem GitHub-Schreibzugriff direkt im Repository umgesetzt, getestet und dokumentiert werden. Nenne den tatsächlich erzeugten Commit, die Updateanleitung und noch offene Tests. Ohne Schreibzugriff bitte einen konkreten Patch bereitstellen. Keine bereits erledigten Arbeiten erneut planen und keine Testergebnisse erfinden.
 
+Aktueller Schwerpunkt: Die erweiterte Animationsverwaltung (Playlist, Zufall, Dauer, Geschwindigkeit, Größe, Zeitfenster, animierte Vorschau) und die optionale Einbettung originaler Lovelace-Dashboardansichten im Webdisplay sind implementiert. Die praktische Abnahme dieser Erweiterungen steht noch aus. Zuletzt bestätigter Testlauf: 36/36 in 6,06 Sekunden; inzwischen 41 Tests vorgesehen. Bitte zuerst die aktuelle Projektübergabe und den Git-Stand prüfen, danach die offenen Tests und nächsten Backlog-Punkte bearbeiten. Keine Einbettungsschutzmaßnahmen von Home Assistant pauschal deaktivieren. HA-Ereignissteuerung der Animationen und GIF-Import sind noch offen.
+
 Bitte antworte auf Deutsch.
 
 ---
