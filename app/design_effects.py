@@ -1,5 +1,6 @@
 """Small decorative effects; no GPIO, network or automation actions."""
 import math
+import hashlib
 from datetime import datetime, date, timedelta
 from PIL import ImageDraw
 
@@ -48,18 +49,36 @@ def resolve(effect,day=None):
 
 def phase(theme,now=None):
     now=now or datetime.now()
-    effect=resolve(theme["effect"],now.date())
-    elapsed=(now.hour*3600+now.minute*60+now.second+now.microsecond/1000000)%theme["effect_interval"]
+    minute=now.hour*60+now.minute
+    start,end=theme.get("effect_start",0),theme.get("effect_end",0)
+    seconds=minute*60+now.second+now.microsecond/1000000
+    interval=theme["effect_interval"]
+    slot=int(seconds//interval)
+    elapsed=seconds%interval
+    if start!=end and not (start<=minute<end if start<end else minute>=start or minute<end):
+        return "off",elapsed
+    mode=theme["effect"]
+    if mode in ("sequence","random"):
+        choices=theme["effect_list"]
+        if not choices:
+            return "off",elapsed
+        index=now.date().toordinal()*(86400//interval)+slot
+        if mode=="random":
+            index=int.from_bytes(hashlib.sha256(str(index).encode()).digest()[:8],"big")
+        effect=choices[index%len(choices)]
+    else:
+        effect=resolve(mode,now.date())
     return effect,elapsed
 
 def active(theme,now=None):
     effect,elapsed=phase(theme,now)
-    return effect!="off" and elapsed<10
+    return effect!="off" and elapsed<theme.get("effect_duration",10)
 
 def draw(image,theme,now=None):
-    effect,t=phase(theme,now)
-    if effect=="off" or t>=10:
+    effect,elapsed=phase(theme,now)
+    if effect=="off" or elapsed>=theme.get("effect_duration",10):
         return
+    t=elapsed*theme.get("effect_speed",100)/100
     # Draw only in the clock's side margins, never over labels or controls.
     d=ImageDraw.Draw(image)
     n=2+theme["effect_intensity"]//10
