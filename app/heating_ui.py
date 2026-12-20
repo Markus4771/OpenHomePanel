@@ -17,7 +17,7 @@ from app.web_display import start_web, stop_web
 from app.web_admin import start_admin
 from app.watchdog import heartbeat
 from app.admin_maintenance import mark_ready
-from app import touch_calibration, sensor_diagnostics, design
+from app import touch_calibration, sensor_diagnostics, design, design_effects
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 @lru_cache(maxsize=16)
@@ -110,6 +110,7 @@ def draw_screen(display, core, settings="home", timeout=60):
         d.rectangle((280+i*7,22-h,284+i*7,22),fill=theme["accent"] if i<bars else theme["muted"])
     d.line((12,28,308,28),fill=theme["muted"])
     if settings == "home":
+        design_effects.draw(image,theme)
         label(160,55,datetime.now().strftime("%H:%M"),36)
         label(160,85,datetime.now().strftime("%d.%m.%Y"),15,theme["muted"])
         card=cards[module_index]
@@ -293,7 +294,8 @@ def main():
                 display.power(False)
                 asleep=True
                 continue
-            if now-last_refresh>=2:
+            refresh_interval=0.25 if settings=="home" and design_effects.active(design.load()) else 2
+            if now-last_refresh>=refresh_interval:
                 draw_screen(display,core,settings,timeout)
                 last_refresh=now
             if not touch.pressed():
