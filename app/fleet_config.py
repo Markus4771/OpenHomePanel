@@ -12,6 +12,7 @@ ID = re.compile(r"[a-z0-9_]{1,64}")
 TOKEN = re.compile(r"[0-9a-f]{32}")
 ENTITY = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 TTL = 300
+REVISION = re.compile(r"[0-9a-f]{40,64}")
 
 
 def validate(data):
@@ -52,18 +53,25 @@ def attach(bridge):
         BRIDGE=bridge
 
 
-def send(target, data):
+def send(target, data, kind="config"):
     if not isinstance(target,str) or not ID.fullmatch(target):
         raise ValueError("Invalid target")
-    config=validate(data)
+    if kind == "update":
+        if not isinstance(data,str) or not REVISION.fullmatch(data):
+            raise ValueError("Invalid revision")
+        config={"revision":data}
+    elif kind == "config":
+        config=validate(data)
+    else:
+        raise ValueError("Invalid proposal type")
     with LOCK:
         bridge=BRIDGE
-    if not bridge or not bridge.cfg.get("fleet_send") or not bridge.connected.is_set():
+    if not bridge or not bridge.cfg.get("fleet_send") or not bridge.cfg.get("tls") or not bridge.cfg.get("username") or not bridge.connected.is_set():
         raise ValueError("Sending disabled or broker unavailable")
     if target==bridge.device:
         raise ValueError("Use local configuration for this device")
     token=secrets.token_hex(16)
-    msg=json.dumps({"schema":1,"id":token,"sender":bridge.device,"expires":int(time.time())+TTL,"config":config})
+    msg=json.dumps({"schema":1,"kind":kind,"id":token,"sender":bridge.device,"expires":int(time.time())+TTL,"config":config})
     if len(msg.encode())>32768:
         raise ValueError("Proposal too large")
     result=bridge.client.publish("openhomepanel/"+target+"/config/proposal",msg,qos=1,retain=False)
@@ -74,7 +82,7 @@ def send(target, data):
 
 def receive(bridge,message):
     global PENDING
-    if not bridge.cfg.get("fleet_receive") or message.topic!=bridge.base+"/config/proposal" or message.retain or len(message.payload)>32768:
+    if not bridge.cfg.get("fleet_receive") or not bridge.cfg.get("tls") or not bridge.cfg.get("username") or message.topic!=bridge.base+"/config/proposal" or message.retain or len(message.payload)>32768:
         return
     try:
         msg=json.loads(message.payload)
@@ -85,13 +93,22 @@ def receive(bridge,message):
         expires=msg.get("expires")
         if type(expires) is not int or not time.time()<expires<=time.time()+TTL+10:
             return
-        config=validate(msg["config"])
+        kind=msg.get("kind","config")
+        if kind=="update":
+            revision=msg["config"]["revision"]
+            if not isinstance(revision,str) or not REVISION.fullmatch(revision):
+                return
+            config={"revision":revision}
+        elif kind=="config":
+            config=validate(msg["config"])
+        else:
+            return
     except (ValueError,TypeError,KeyError):
         return
     with LOCK:
         if PENDING and PENDING["expires"]>time.time():
             return
-        PENDING={"id":msg["id"],"sender":msg["sender"],"expires":expires,"config":config}
+        PENDING={"kind":kind,"id":msg["id"],"sender":msg["sender"],"expires":expires,"config":config}
 
 
 def status():
@@ -103,10 +120,10 @@ def status():
                 "pending":pending}
 
 
-def resolve(token, approve, apply):
+def resolve(token, approve, apply, kind="config"):
     global PENDING
     with LOCK:
-        if not PENDING or PENDING["id"]!=token or PENDING["expires"]<=time.time():
+        if not PENDING or PENDING.get("kind","config")!=kind or PENDING["id"]!=token or PENDING["expires"]<=time.time():
             raise ValueError("Proposal expired or missing")
         if approve:
             apply(PENDING["config"])
