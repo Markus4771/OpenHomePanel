@@ -188,12 +188,26 @@ def main():
             print(f'Web admin unavailable: {type(exc).__name__}',flush=True)
         hardware_path=STATE.parent / "hardware.json"
         hardware=json.loads(hardware_path.read_text()) if hardware_path.exists() else {}
-        display=open_display(hardware.get("display", "ili9341"))
-        touch=open_touch(hardware.get("touch", "xpt2046"))
+        if hardware.get("display", "ili9341") != "none":
+            try:
+                display=open_display(hardware.get("display", "ili9341"))
+                touch=open_touch(hardware.get("touch", "xpt2046"))
+            except Exception as exc:
+                print(f"Physical display unavailable: {type(exc).__name__}",flush=True)
+                if touch is not None:
+                    touch.close()
+                    touch=None
+                if display is not None:
+                    display.close()
+                    display=None
         try:
             sensors=start_sensors()
         except Exception as exc:
             print(f"Sensor bridge unavailable: {type(exc).__name__}",flush=True)
+        if display is None:
+            print("Panel running in headless mode.",flush=True)
+            while True:
+                time.sleep(1)
         draw_screen(display,core,settings,timeout)
         print("Panel ready. No local heating control.",flush=True)
         while True:
