@@ -6,5 +6,6 @@
   "port": 8883,
   "tls": true,
   "username": "",
-  "password_file": "~/.config/openheatingcontrol/mqtt.password"
+  "password_file": "~/.config/openheatingcontrol/mqtt.password",
+  "display_control": false
 }
