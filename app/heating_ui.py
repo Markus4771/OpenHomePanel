@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 from app import __version__
 from app.panel_hardware import open_display, open_touch
 from app.panel_core import PanelCore
+from app.mqtt_sensors import start_sensors
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 @lru_cache(maxsize=16)
@@ -138,6 +139,7 @@ def main():
     core=PanelCore()
     display=None
     touch=None
+    sensors=None
     settings="home"
     timeout=load_timeout()
     asleep=False
@@ -150,6 +152,10 @@ def main():
         hardware=json.loads(hardware_path.read_text()) if hardware_path.exists() else {}
         display=open_display(hardware.get("display", "ili9341"))
         touch=open_touch(hardware.get("touch", "xpt2046"))
+        try:
+            sensors=start_sensors()
+        except Exception as exc:
+            print(f"Sensor bridge unavailable: {type(exc).__name__}",flush=True)
         draw_screen(display,core,settings,timeout)
         print("Panel ready. No local heating control.",flush=True)
         while True:
@@ -231,6 +237,8 @@ def main():
         pass
     finally:
         core.close()
+        if sensors is not None:
+            sensors.close()
         try:
             if touch is not None:
                 touch.close()
