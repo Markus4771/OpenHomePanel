@@ -1,0 +1,19 @@
+{
+  "sensors": [
+    {
+      "id": "floor_temperature",
+      "type": "mlx90614",
+      "enabled": false,
+      "bus": 1,
+      "address": "0x5a",
+      "interval": 5
+    },
+    {
+      "id": "motion",
+      "type": "motion",
+      "enabled": false,
+      "pin": 23,
+      "interval": 0.2
+    }
+  ]
+}
