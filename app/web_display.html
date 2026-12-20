@@ -6,11 +6,12 @@
 *{box-sizing:border-box}body{margin:0;background:#101820;color:#fff;font:18px system-ui,sans-serif;touch-action:pan-y}main{max-width:740px;margin:auto;padding:16px;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:14px}header,nav{display:flex;justify-content:space-between;align-items:center;gap:10px}#clock{text-align:center;font-size:clamp(42px,12vw,86px);font-variant-numeric:tabular-nums}#date{text-align:center;color:#aabaca}article{background:#294252;border-radius:12px;padding:24px;text-align:center;min-height:180px;overflow-wrap:anywhere}h2{margin:0 0 16px}#value{font-size:clamp(24px,6vw,48px)}button{background:#405b6b;color:white;border:1px solid #6c8492;border-radius:8px;min-height:48px;padding:10px 18px;font:inherit;cursor:pointer}button:disabled{opacity:.5}#controls{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}#position,#feedback{text-align:center;color:#aabaca;min-height:24px}#status{font-size:14px}button:focus-visible{outline:3px solid white}#detail{width:100%;margin-top:12px}
 :root{--bg:#101820;--surface:#294252;--text:#fff;--muted:#aabaca;--accent:#7ce4a2;--warning:#ffb45c;--scale:1;--radius:8px}body{background:var(--bg);color:var(--text);font-size:calc(18px * var(--scale))}article,button{background:var(--surface);color:var(--text);border-radius:var(--radius)}button{border-color:var(--muted)}#date,#position,#feedback{color:var(--muted)}#clock{font-size:calc(clamp(42px,12vw,86px) * var(--scale))}#value{font-size:calc(clamp(24px,6vw,48px) * var(--scale))}body[data-layout="value_focus"] #value{font-size:calc(clamp(32px,8vw,60px) * var(--scale))}body[data-layout="value_focus"] h2{font-size:1em}button:focus-visible{outline-color:var(--accent)}
 #effectCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#clockArea{position:relative}#clock,#date{position:relative;z-index:1}
+#haView{margin:12px 0}#haFrame{width:100%;height:clamp(240px,45vh,500px);border:1px solid var(--muted);border-radius:8px;background:var(--bg);pointer-events:none}#haOpen{display:inline-block;color:var(--text);margin:8px 0}#haView[hidden]{display:none}
 </style></head>
 <body><main>
 <header><strong>OpenHomePanel</strong><span id="status">HA: offline</span></header>
 <div id="clockArea"><canvas id="effectCanvas" width="320" height="100" aria-hidden="true"></canvas><div id="clock"></div><div id="date"></div></div>
-<article id="card"><h2 id="title">Verbindung wird aufgebaut</h2><div id="value"></div><div id="target"></div><div id="controls"></div><div id="feedback" aria-live="polite"></div><button id="detail">Details</button></article>
+<article id="card"><h2 id="title">Verbindung wird aufgebaut</h2><div id="value"></div><div id="haView" hidden><div id="haFrameHost"></div><a id="haOpen" target="_blank" rel="noopener noreferrer">In Home Assistant öffnen</a><p style="font-size:13px">Falls die Ansicht leer bleibt: HA-Anmeldung, HTTPS und Einbettungsfreigabe prüfen. Die Entitätsanzeige bleibt verfügbar.</p></div><div id="target"></div><div id="controls"></div><div id="feedback" aria-live="polite"></div><button id="detail">Details</button></article>
 <div id="position"></div><nav><button id="prev" aria-label="Vorheriges Modul">‹</button><button id="pause">Pause</button><button id="next" aria-label="Nächstes Modul">›</button></nav>
 </main><script>
 "use strict";
@@ -29,11 +30,26 @@ function applyDesign(t){
  if(Number.isInteger(t.radius)&&t.radius>=0&&t.radius<=16)root.style.setProperty("--radius",t.radius+"px");
  document.body.dataset.layout=t.layout==="value_focus"?"value_focus":"standard";
 }
+let currentDashboard="";
+function dashboard(url){
+ if(url===currentDashboard)return;
+ currentDashboard=url;
+ el("haFrameHost").replaceChildren();
+ el("haView").hidden=!url;
+ if(!url){el("haOpen").removeAttribute("href");return}
+ const frame=document.createElement("iframe");
+ frame.id="haFrame";frame.title="Originale Home-Assistant-Ansicht";
+ frame.sandbox="allow-scripts allow-same-origin";
+ frame.referrerPolicy="no-referrer";frame.tabIndex=-1;frame.setAttribute("inert","");
+ frame.src=url;el("haFrameHost").append(frame);
+ el("haOpen").href=url;
+}
 function render(){
   const cards=data?.cards||[];if(!cards.length)return;
   index%=cards.length;const c=cards[index];
   el("status").textContent=data.online?"HA: online":"HA: offline";applyDesign(data.design);el("status").style.color=data.online?"var(--accent)":"var(--warning)";
   el("title").textContent=c.title;el("value").textContent=c.value;
+  dashboard(!detail&&data.online?c.dashboard_url||"":"");
   el("target").textContent=detail&&c.target!=null?"Soll: "+c.target+"°":"";
   el("position").textContent=(index+1)+" / "+cards.length;
   el("detail").textContent=detail?"Zurück":"Details";
@@ -47,7 +63,7 @@ function render(){
 }
 async function refresh(){
   try{const r=await fetch("/api/panel",{cache:"no-store"});if(!r.ok)throw Error();const first=!data;data=await r.json();effectReceived=performance.now();render();if(first)reset()}
-  catch{data=null;el("status").textContent="Panel offline";el("controls").replaceChildren();el("value").textContent="Nicht verfügbar";el("target").textContent="";el("feedback").textContent=""}
+  catch{data=null;dashboard("");el("status").textContent="Panel offline";el("controls").replaceChildren();el("value").textContent="Nicht verfügbar";el("target").textContent="";el("feedback").textContent=""}
 }
 async function send(i,value){
   if(busy||!data?.control_enabled)return;
