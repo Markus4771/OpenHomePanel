@@ -22,21 +22,25 @@ def load(name):
 
 def public_settings():
     cfg = load("mqtt")
-    return {"mqtt": {k: cfg[k] for k in ("enabled", "device_id", "name", "host", "port", "tls", "username", "display_control", "fleet") if k in cfg},
+    return {"mqtt": {k: cfg[k] for k in ("enabled", "device_id", "name", "host", "port", "tls", "username", "display_control", "fleet", "fleet_send", "fleet_receive") if k in cfg},
             "sensors": load("sensors")["sensors"]}
 
 
 def validate_mqtt(data):
     old = load("mqtt")
     cfg = dict(old)
-    for k in ("enabled", "device_id", "name", "host", "port", "tls", "username", "display_control", "fleet"):
+    for k in ("enabled", "device_id", "name", "host", "port", "tls", "username", "display_control", "fleet", "fleet_send", "fleet_receive"):
         if k in data:
             cfg[k] = data[k]
     cfg.setdefault("display_control", False)
     cfg.setdefault("fleet", False)
-    for k in ("enabled", "tls", "display_control", "fleet"):
+    cfg.setdefault("fleet_send", False)
+    cfg.setdefault("fleet_receive", False)
+    for k in ("enabled", "tls", "display_control", "fleet", "fleet_send", "fleet_receive"):
         if type(cfg.get(k)) is not bool:
             raise ValueError("Invalid MQTT flag")
+    if (cfg["fleet_send"] or cfg["fleet_receive"]) and (not cfg["fleet"] or not cfg["tls"] or not cfg.get("username")):
+        raise ValueError("Fleet configuration requires fleet, TLS and authenticated MQTT")
     for k in ("device_id", "name", "host", "username"):
         if not isinstance(cfg.get(k), str) or len(cfg[k]) > 255:
             raise ValueError("Invalid MQTT field")
