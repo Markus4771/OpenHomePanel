@@ -15,7 +15,7 @@
 const el=id=>document.getElementById(id);
 let data=null,index=0,detail=false,paused=false,busy=false,deadline=0,startX=null;
 const clock=()=>{const now=new Date();el("clock").textContent=now.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});el("date").textContent=now.toLocaleDateString("de-DE")};
-function reset(){deadline=Date.now()+(detail?30:(data?.rotate_seconds||10))*1000}
+function reset(){deadline=Date.now()+(detail?30:(data?.cards?.[index]?.duration||data?.rotate_seconds||10))*1000}
 function move(delta){if(!data?.cards.length)return;index=(index+delta+data.cards.length)%data.cards.length;detail=false;reset();render()}
 function render(){
   const cards=data?.cards||[];if(!cards.length)return;
@@ -34,7 +34,7 @@ function render(){
   }
 }
 async function refresh(){
-  try{const r=await fetch("/api/panel",{cache:"no-store"});if(!r.ok)throw Error();data=await r.json();render()}
+  try{const r=await fetch("/api/panel",{cache:"no-store"});if(!r.ok)throw Error();const first=!data;data=await r.json();render();if(first)reset()}
   catch{data=null;el("status").textContent="Panel offline";el("controls").replaceChildren();el("value").textContent="Nicht verfügbar";el("target").textContent="";el("feedback").textContent=""}
 }
 async function send(i,value){
