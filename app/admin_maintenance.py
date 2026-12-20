@@ -9,6 +9,17 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[1]
 SERVICE = "openheatingcontrol.service"
 EXPECTED_REMOTE = "https://github.com/Markus4771/OpenHomePanel.git"
+READY = False
+RUNNING_COMMIT = None
+
+
+def mark_ready():
+    global READY, RUNNING_COMMIT
+    try:
+        RUNNING_COMMIT = run("git", "rev-parse", "HEAD")
+    except (OSError, subprocess.SubprocessError):
+        RUNNING_COMMIT = None
+    READY = True
 
 
 def run(*args, timeout=4):
@@ -22,7 +33,9 @@ def versions(check_remote=False):
     installed = run("git", "rev-parse", "HEAD")
     result = {"installed": installed, "available": None,
               "working_tree_clean": not bool(run("git", "status", "--porcelain")),
-              "restart_supported": bool(os.environ.get("INVOCATION_ID"))}
+              "restart_supported": bool(os.environ.get("INVOCATION_ID")),
+              "invocation": os.environ.get("INVOCATION_ID"),
+              "ready": READY, "running_commit": RUNNING_COMMIT}
     if check_remote:
         # Fixed upstream, no credentials or user-controlled command arguments.
         output = run("git", "ls-remote", EXPECTED_REMOTE, "refs/heads/main", timeout=6)
