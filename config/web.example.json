@@ -1,5 +1,6 @@
 {
   "enabled": false,
   "port": 8765,
-  "control": false
+  "control": false,
+  "bind": "127.0.0.1"
 }
