@@ -174,6 +174,7 @@ def main():
     settings="home"
     timeout=load_timeout()
     asleep=False
+    rotation=True
     last_activity=time.monotonic()
     last_refresh=0
     next_module=time.monotonic()+core.rotate_seconds
@@ -202,7 +203,7 @@ def main():
                     display.close()
                     display=None
         try:
-            sensors=start_sensors()
+            sensors=start_sensors(core.modules if display is not None else None)
         except Exception as exc:
             print(f"Sensor bridge unavailable: {type(exc).__name__}",flush=True)
         if display is None:
@@ -215,6 +216,30 @@ def main():
         while True:
             heartbeat()
             now=time.monotonic()
+            remote=sensors.display if sensors is not None else None
+            if remote is not None:
+                for key,value in remote.drain():
+                    if key == "power":
+                        display.power(value)
+                        asleep=not value
+                        last_activity=now
+                        last_refresh=0
+                    elif key == "rotation":
+                        rotation=value
+                        next_module=now+core.rotate_seconds
+                    elif key == "timeout":
+                        timeout=value
+                        last_activity=now
+                        try:
+                            save_timeout(timeout)
+                        except OSError:
+                            print("Cannot save MQTT timeout",flush=True)
+                    elif key == "module":
+                        module_index=value
+                        settings="home"
+                        next_module=now+core.rotate_seconds
+                        last_refresh=0
+                remote.publish(not asleep,rotation,timeout,module_index)
             if asleep:
                 if touch.pressed():
                     display.power(True)
@@ -230,7 +255,7 @@ def main():
                 else:
                     time.sleep(0.03)
                 continue
-            if settings == "home" and now>=next_module:
+            if settings == "home" and rotation and now>=next_module:
                 module_index=(module_index+1)%len(core.modules)
                 next_module=now+core.rotate_seconds
                 last_refresh=0
