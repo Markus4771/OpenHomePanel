@@ -27,7 +27,7 @@ def validate(data):
         raise ValueError("Invalid radius")
     if cfg["layout"] not in ("standard","value_focus"):
         raise ValueError("Invalid layout")
-    if cfg["effect"] not in ("off","auto","snow","rabbit","leaves","stars"):
+    if cfg["effect"] not in ("off","auto","snow","rabbit","leaves","stars","tree","santa","advent","fireworks","butterflies","rain","fish","fire","matrix","planets","hearts","balloons","sun","clouds","pumpkin","train"):
         raise ValueError("Invalid effect")
     if type(cfg["effect_intensity"]) is not int or not 10<=cfg["effect_intensity"]<=100:
         raise ValueError("Invalid intensity")
