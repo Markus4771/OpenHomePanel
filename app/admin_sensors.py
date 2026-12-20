@@ -111,7 +111,7 @@ def validate_sensors(data):
         if not isinstance(label, str) or len(label) > 100:
             raise ValueError("Invalid sensor name")
         entry = {"id": name, "type": kind, "enabled": s["enabled"], "interval": interval, "name": label}
-        if kind in ("motion", "reed"):
+        if kind in ("motion", "reed", "ld2410"):
             pin = s.get("pin")
             if type(pin) is not int or pin in RESERVED or not 2 <= pin <= 27:
                 raise ValueError("Invalid or reserved GPIO")
@@ -121,15 +121,22 @@ def validate_sensors(data):
                 if type(invert) is not bool:
                     raise ValueError("Invalid contact polarity")
                 entry["invert"] = invert
+        elif kind == "ds18b20":
+            serial = s.get("serial", "")
+            if not isinstance(serial, str) or not re.fullmatch(r"28-[0-9a-f]{12}", serial):
+                raise ValueError("Invalid 1-Wire ID")
+            entry["serial"] = serial
         else:
             bus = s.get("bus", 1)
-            address = int(str(s.get("address", {"mlx90614":"0x5a", "sht31":"0x44", "bh1750":"0x23"}[kind])), 0)
+            address = int(str(s.get("address", {"mlx90614":"0x5a", "sht31":"0x44", "bh1750":"0x23", "bme280":"0x76"}[kind])), 0)
             if type(bus) is not int or not 0 <= bus <= 20 or not 8 <= address <= 119:
                 raise ValueError("Invalid I2C bus or address")
             if kind == "sht31" and address not in (0x44, 0x45):
                 raise ValueError("Invalid SHT31 address")
             if kind == "bh1750" and address not in (0x23, 0x5c):
                 raise ValueError("Invalid BH1750 address")
+            if kind == "bme280" and address not in (0x76, 0x77):
+                raise ValueError("Invalid BME280 address")
             entry.update(bus=bus, address=hex(address))
         result.append(entry)
     # Keep retired entries as disabled discovery tombstones.
@@ -143,13 +150,17 @@ def validate_sensors(data):
     if len(result) > 64:
         raise ValueError("Too many sensor IDs")
     from app.mqtt_sensors import SensorBridge
-    objects, buses = set(), set()
+    objects, buses, serials = set(), set(), set()
     for sensor in result:
         for channel, _, _, _ in SensorBridge.channels(sensor):
             obj = sensor["id"] + ("_" + channel if channel else "")
             if obj in objects or obj in ("display_power", "display_rotation", "display_timeout", "display_module"):
                 raise ValueError("MQTT entity ID conflict")
             objects.add(obj)
+        if sensor["enabled"] and "serial" in sensor:
+            if sensor["serial"] in serials:
+                raise ValueError("Duplicate 1-Wire ID")
+            serials.add(sensor["serial"])
         if sensor["enabled"] and "bus" in sensor:
             key = (sensor["bus"], int(sensor["address"], 0))
             if key in buses:
