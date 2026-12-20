@@ -1,0 +1,135 @@
+"""Opt-in MQTT sensor bridge. No actuator control."""
+import json
+import logging
+import re
+import threading
+import time
+from pathlib import Path
+from app.sensors import SensorManager
+
+LOG = logging.getLogger(__name__)
+CONFIG = Path.home() / ".config/openheatingcontrol"
+ID = re.compile(r"[a-z0-9_]{1,64}")
+
+
+class SensorBridge:
+    def __init__(self, cfg, sensors):
+        import paho.mqtt.client as mqtt
+        self.cfg = cfg
+        self.device = cfg["device_id"]
+        if not ID.fullmatch(self.device):
+            raise ValueError("Invalid MQTT device ID")
+        self.base = "openhomepanel/" + self.device
+        self.sensors = sensors
+        for sensor in sensors:
+            if not ID.fullmatch(sensor["id"]):
+                raise ValueError("Invalid sensor ID")
+        self.manager = SensorManager(sensors, self.publish)
+        self.stop = threading.Event()
+        self.connected = threading.Event()
+        self.thread = None
+        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
+                                  client_id=self.device)
+        if cfg.get("username"):
+            path = Path(cfg["password_file"]).expanduser()
+            if path.stat().st_mode & 0o077:
+                raise ValueError("MQTT password file must have mode 600")
+            self.client.username_pw_set(cfg["username"], path.read_text().strip())
+        if cfg.get("tls", True):
+            self.client.tls_set(ca_certs=cfg.get("ca_file"))
+        self.client.will_set(self.base + "/status", "offline", qos=1, retain=True)
+        self.client.on_connect = self.on_connect
+        self.client.on_disconnect = self.on_disconnect
+
+    def discovery(self):
+        for sensor in self.sensors:
+            name = sensor["id"]
+            motion = sensor["type"] == "motion"
+            domain = "binary_sensor" if motion else "sensor"
+            topic = f"homeassistant/{domain}/{self.device}/{name}/config"
+            prefix = self.base + "/" + name
+            if not sensor.get("enabled", False):
+                self.client.publish(topic, "", qos=1, retain=True)
+                continue
+            data = {
+                "name": sensor.get("name", name),
+                "unique_id": self.device + "_" + name,
+                "state_topic": prefix + "/state",
+                "availability": [
+                    {"topic": self.base + "/status"},
+                    {"topic": prefix + "/status"}],
+                "availability_mode": "all",
+                "device_class": "motion" if motion else "temperature",
+                "device": {"identifiers": [self.device],
+                           "name": self.cfg.get("name", self.device),
+                           "manufacturer": "OpenHomePanel"},
+            }
+            if motion:
+                data.update(payload_on="ON", payload_off="OFF")
+            else:
+                data.update(unit_of_measurement="°C", state_class="measurement")
+            self.client.publish(prefix + "/status", "offline", qos=1, retain=True)
+            self.client.publish(topic, json.dumps(data), qos=1, retain=True)
+
+    def on_connect(self, client, userdata, flags, reason_code, properties):
+        if reason_code.is_failure:
+            LOG.warning("MQTT connection refused: %s", reason_code)
+            return
+        self.discovery()
+        client.subscribe("homeassistant/status", qos=1)
+        client.publish(self.base + "/status", "online", qos=1, retain=True)
+        self.connected.set()
+
+    def on_disconnect(self, client, userdata, flags, reason_code, properties):
+        self.connected.clear()
+
+    def publish(self, config, value):
+        if not self.connected.is_set():
+            return
+        prefix = self.base + "/" + config["id"]
+        if value is not None:
+            payload = ("ON" if value else "OFF") if isinstance(value, bool) else str(value)
+            self.client.publish(prefix + "/state", payload, qos=1, retain=True)
+        self.client.publish(prefix + "/status", "online" if value is not None else "offline",
+                            qos=1, retain=True)
+
+    def start(self):
+        self.client.connect_async(self.cfg["host"], int(self.cfg.get("port", 8883)), 30)
+        self.client.loop_start()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def run(self):
+        try:
+            while not self.stop.is_set():
+                self.manager.poll()
+                self.stop.wait(0.1)
+        finally:
+            self.manager.close()
+
+    def close(self):
+        self.stop.set()
+        if self.thread:
+            self.thread.join(timeout=3)
+        if self.connected.is_set():
+            try:
+                self.client.publish(self.base + "/status", "offline", qos=1,
+                                    retain=True).wait_for_publish(timeout=2)
+            except Exception:
+                LOG.exception("MQTT offline publish failed")
+        self.client.disconnect()
+        self.client.loop_stop()
+
+
+def start_sensors():
+    path = CONFIG / "mqtt.json"
+    if not path.exists():
+        return None
+    cfg = json.loads(path.read_text())
+    if not cfg.get("enabled", False):
+        return None
+    sensors_path = CONFIG / "sensors.json"
+    sensors = json.loads(sensors_path.read_text())["sensors"] if sensors_path.exists() else []
+    bridge = SensorBridge(cfg, sensors)
+    bridge.start()
+    return bridge
