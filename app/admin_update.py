@@ -1,6 +1,7 @@
 """Unprivileged code-only updates. Dependency and service changes need CLI update."""
 import logging
 import os
+import re
 import subprocess
 import threading
 from app.admin_maintenance import PROJECT, EXPECTED_REMOTE, run, restart
@@ -20,7 +21,7 @@ def set_status(state, message):
         STATUS.update(state=state, message=message)
 
 
-def worker():
+def worker(expected):
     old = None
     target = None
     merged = False
@@ -34,6 +35,8 @@ def worker():
         old = run("git", "rev-parse", "HEAD")
         run("git", "fetch", "--no-tags", EXPECTED_REMOTE, "refs/heads/main", timeout=60)
         target = run("git", "rev-parse", "FETCH_HEAD")
+        if target != expected:
+            raise ValueError("GitHub-Stand hat sich geändert. Erneut auf Updates prüfen.")
         if old == target:
             set_status("done", "Bereits aktuell")
             return
@@ -50,7 +53,7 @@ def worker():
             raise ValueError("Arbeitsverzeichnis zwischenzeitlich geändert")
         run("git", "merge", "--ff-only", target, timeout=30)
         merged = True
-        set_status("done", "Code aktualisiert; Neustart angefordert")
+        set_status("restarting", "Code aktualisiert; Neustart angefordert")
         restart()
     except Exception as exc:
         LOG.warning("Browser update failed (%s)", type(exc).__name__)
@@ -67,12 +70,14 @@ def worker():
         set_status("error", str(exc) if isinstance(exc, ValueError) else "Update fehlgeschlagen: " + type(exc).__name__)
 
 
-def start():
+def start(expected):
+    if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{40,64}", expected):
+        raise ValueError("Expected revision required")
     if not os.environ.get("INVOCATION_ID"):
         raise ValueError("Systemd erforderlich")
     with LOCK:
-        if STATUS["state"] == "running":
+        if STATUS["state"] in ("running", "restarting"):
             raise ValueError("Update läuft bereits")
         STATUS.update(state="running", message="Update wird geprüft")
-    threading.Thread(target=worker, daemon=True).start()
-    return {"accepted": True}
+    threading.Thread(target=worker, args=(expected,), daemon=True).start()
+    return {"accepted": True, "target": expected}
