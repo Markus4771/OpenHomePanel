@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from app.panel_core import CONFIG, DEFAULTS, ENTITY, PanelCore
-from app import admin_sensors, admin_system, admin_maintenance, admin_update, admin_backup, touch_calibration, admin_profiles, sensor_diagnostics, panel_fleet, fleet_config
+from app import admin_sensors, admin_system, admin_maintenance, admin_update, admin_backup, touch_calibration, admin_profiles, sensor_diagnostics, panel_fleet, fleet_config, admin_dashboard
 
 LOG = logging.getLogger(__name__)
 PAGE = Path(__file__).with_name("web_admin.html")
@@ -102,7 +102,7 @@ def process(data, save=False):
             new_token.unlink(missing_ok=True)
 
 
-def start_admin():
+def start_admin(core=None):
     if not PASSWORD.exists():
         return None
     if PASSWORD.stat().st_mode & 0o077:
@@ -169,6 +169,11 @@ def start_admin():
             path = urlsplit(self.path).path
             if path in ("/", "/admin"):
                 return self.reply(200, PAGE.read_bytes(), True)
+            if path == "/api/dashboard":
+                try:
+                    return self.reply(200, admin_dashboard.snapshot(core))
+                except Exception as exc:
+                    return self.reply(503, {"error":"Dashboard nicht verfügbar ("+type(exc).__name__+")"})
             if path == "/api/profiles":
                 with lock:
                     return self.reply(200, {"names": sorted(admin_profiles.profiles())})
