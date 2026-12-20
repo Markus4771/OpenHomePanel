@@ -14,7 +14,7 @@ ID = re.compile(r"[a-z0-9_]{1,64}")
 
 
 class SensorBridge:
-    def __init__(self, cfg, sensors, modules=None):
+    def __init__(self, cfg, sensors, modules=None, brightness_supported=False):
         import paho.mqtt.client as mqtt
         self.cfg = cfg
         self.device = cfg["device_id"]
@@ -41,7 +41,7 @@ class SensorBridge:
         self.client.will_set(self.base + "/status", "offline", qos=1, retain=True)
         self.client.on_connect = self.on_connect
         self.client.on_disconnect = self.on_disconnect
-        self.display = DisplayMQTT(self, modules) if modules and cfg.get('display_control', False) else None
+        self.display = DisplayMQTT(self, modules, brightness_supported) if modules and cfg.get('display_control', False) else None
         self.client.on_message = self.on_message
 
     @staticmethod
@@ -156,7 +156,7 @@ class SensorBridge:
         self.client.loop_stop()
 
 
-def start_sensors(modules=None):
+def start_sensors(modules=None, brightness_supported=False):
     path = CONFIG / "mqtt.json"
     if not path.exists():
         return None
@@ -165,6 +165,6 @@ def start_sensors(modules=None):
         return None
     sensors_path = CONFIG / "sensors.json"
     sensors = json.loads(sensors_path.read_text())["sensors"] if sensors_path.exists() else []
-    bridge = SensorBridge(cfg, sensors, modules)
+    bridge = SensorBridge(cfg, sensors, modules, brightness_supported)
     bridge.start()
     return bridge
