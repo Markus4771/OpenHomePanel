@@ -44,35 +44,51 @@ class SensorBridge:
         self.display = DisplayMQTT(self, modules) if modules and cfg.get('display_control', False) else None
         self.client.on_message = self.on_message
 
+    @staticmethod
+    def channels(sensor):
+        kind = sensor["type"]
+        return {
+            "motion": [("", "binary_sensor", "motion", None)],
+            "reed": [("", "binary_sensor", "window", None)],
+            "mlx90614": [("", "sensor", "temperature", "°C")],
+            "sht31": [("temperature", "sensor", "temperature", "°C"),
+                      ("humidity", "sensor", "humidity", "%")],
+            "bh1750": [("", "sensor", "illuminance", "lx")],
+        }[kind]
+
     def discovery(self):
         for sensor in self.sensors:
             name = sensor["id"]
-            motion = sensor["type"] == "motion"
-            domain = "binary_sensor" if motion else "sensor"
-            topic = f"homeassistant/{domain}/{self.device}/{name}/config"
             prefix = self.base + "/" + name
-            if not sensor.get("enabled", False):
-                self.client.publish(topic, "", qos=1, retain=True)
-                continue
-            data = {
-                "name": sensor.get("name", name),
-                "unique_id": self.device + "_" + name,
-                "state_topic": prefix + "/state",
-                "availability": [
-                    {"topic": self.base + "/status"},
-                    {"topic": prefix + "/status"}],
-                "availability_mode": "all",
-                "device_class": "motion" if motion else "temperature",
-                "device": {"identifiers": [self.device],
-                           "name": self.cfg.get("name", self.device),
-                           "manufacturer": "OpenHomePanel"},
-            }
-            if motion:
-                data.update(payload_on="ON", payload_off="OFF")
-            else:
-                data.update(unit_of_measurement="°C", state_class="measurement")
+            for channel, domain, device_class, unit in self.channels(sensor):
+                # Distinct object IDs for multi-value sensors; preserve existing single-value IDs.
+                obj = name + "_" + channel if channel else name
+                topic = f"homeassistant/{domain}/{self.device}/{obj}/config"
+                if not sensor.get("enabled", False):
+                    self.client.publish(topic, "", qos=1, retain=True)
+                    continue
+                label = sensor.get("name", name)
+                if channel:
+                    label += " " + {"temperature": "Temperatur", "humidity": "Luftfeuchtigkeit"}[channel]
+                data = {
+                    "name": label,
+                    "unique_id": self.device + "_" + obj,
+                    "state_topic": prefix + ("/" + channel if channel else "") + "/state",
+                    "availability": [
+                        {"topic": self.base + "/status"},
+                        {"topic": prefix + "/status"}],
+                    "availability_mode": "all",
+                    "device_class": device_class,
+                    "device": {"identifiers": [self.device],
+                               "name": self.cfg.get("name", self.device),
+                               "manufacturer": "OpenHomePanel"},
+                }
+                if domain == "binary_sensor":
+                    data.update(payload_on="ON", payload_off="OFF")
+                else:
+                    data.update(unit_of_measurement=unit, state_class="measurement")
+                self.client.publish(topic, json.dumps(data), qos=1, retain=True)
             self.client.publish(prefix + "/status", "offline", qos=1, retain=True)
-            self.client.publish(topic, json.dumps(data), qos=1, retain=True)
 
     def on_connect(self, client, userdata, flags, reason_code, properties):
         if reason_code.is_failure:
@@ -99,8 +115,11 @@ class SensorBridge:
             return
         prefix = self.base + "/" + config["id"]
         if value is not None:
-            payload = ("ON" if value else "OFF") if isinstance(value, bool) else str(value)
-            self.client.publish(prefix + "/state", payload, qos=1, retain=True)
+            for channel, _, _, _ in self.channels(config):
+                reading = value[channel] if channel else value
+                payload = ("ON" if reading else "OFF") if isinstance(reading, bool) else str(reading)
+                self.client.publish(prefix + ("/" + channel if channel else "") + "/state",
+                                    payload, qos=1, retain=True)
         self.client.publish(prefix + "/status", "online" if value is not None else "offline",
                             qos=1, retain=True)
 
