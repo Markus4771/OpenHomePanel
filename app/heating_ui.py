@@ -15,6 +15,7 @@ from app.panel_core import PanelCore
 from app.mqtt_sensors import start_sensors
 from app.web_display import start_web, stop_web
 from app.web_admin import start_admin
+from app.watchdog import heartbeat
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 @lru_cache(maxsize=16)
@@ -207,16 +208,19 @@ def main():
         if display is None:
             print("Panel running in headless mode.",flush=True)
             while True:
+                heartbeat()
                 time.sleep(1)
         draw_screen(display,core,settings,timeout)
         print("Panel ready. No local heating control.",flush=True)
         while True:
+            heartbeat()
             now=time.monotonic()
             if asleep:
                 if touch.pressed():
                     display.power(True)
                     asleep=False
                     while touch.pressed():
+                        heartbeat()
                         time.sleep(0.02)
                     time.sleep(0.08)
                     last_activity=time.monotonic()
@@ -295,6 +299,7 @@ def main():
                         print(f"Cannot save display timeout: {exc}",flush=True)
                 draw_screen(display,core,settings,timeout)
             while touch.pressed():
+                heartbeat()
                 time.sleep(0.02)
             time.sleep(0.04)
             last_activity=time.monotonic()
